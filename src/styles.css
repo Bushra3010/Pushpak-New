@@ -476,7 +476,7 @@ button.chip { cursor: pointer; }
 .carousel.compact + .p-sub { top: 18px; }
 /* watermark on media */
 .wm { position: relative; }
-.wm::after { content: ''; position: absolute; inset: 0; background-image: var(--wm); background-repeat: repeat; pointer-events: none; z-index: 2; }
+/* watermark overlay removed at client request */
 
 /* product post */
 .post-ov { padding: 24px; }

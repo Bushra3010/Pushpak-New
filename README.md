@@ -26,7 +26,7 @@ Settings → *Reset demo data* restores the original sample data.
 - **Dynamic spec fields:** Categories & Fields → common fields per category + extra fields per part type; plus one-off extra fields per item.
 - **Private access:** website opens only for approved customers (mobile + 6-digit access code) — Customer Access page.
 - **Private sharing:** share a single item, a single photo, a category, a brand or a hand-picked selection; each link opens only for its recipient, can expire and be revoked.
-- **Protection (best effort):** watermark with viewer name + mobile on photos, no right-click / save / copy / print, blur on screenshot keys or when the tab is hidden. Phone screenshots cannot be blocked by any website.
+- **Protection (best effort):** no right-click / save / copy / print, blur on screenshot keys or when the tab is hidden. Phone screenshots cannot be blocked by any website.
 - **Buying guides**, Instagram-style photo carousel, "more" descriptions, WhatsApp on every product, header + footer with address, map, social links.
 
 ## Moving to Supabase (after approval)

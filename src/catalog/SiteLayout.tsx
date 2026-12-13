@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Search, Menu, X, Home, LayoutGrid, ClipboardList, MessageCircle, BookOpen, MapPin, Phone, Mail, Clock, LogOut, User } from 'lucide-react';
 import { useDB, useCustomer, api } from '../data/store';
 import type { Product } from '../data/types';
-import { useProtection, useWatermark } from './protect';
+import { useProtection } from './protect';
 import { EnquiryDrawer, type Line } from './Enquiry';
 
 type SiteCtx = {
@@ -39,7 +39,6 @@ export default function SiteLayout() {
 
   const protect = s.protectContent && loc.pathname !== '/login';
   useProtection(protect);
-  const wm = useWatermark(protect && cust ? `${cust.name} · ${cust.phone} · ${new Date().toLocaleDateString('en-IN')}` : protect ? `${s.companyName} · confidential` : null);
 
   const isOpenRoute = loc.pathname === '/login' || loc.pathname.startsWith('/s/');
   if (s.requireCatalogueLogin && !cust && !isOpenRoute) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />;
@@ -51,7 +50,7 @@ export default function SiteLayout() {
 
   return (
     <Ctx.Provider value={{ q, setQ, lines, setLines, add, openList: () => setListOpen(true), catsOpen, setCatsOpen }}>
-      <div className="site" style={{ ['--wm' as string]: wm } as CSSProperties}>
+      <div className="site">
         <div className="strip">
           <span>{cust ? <>Welcome, <b>{cust.name}</b></> : 'Approved customers only · Private catalogue'}</span>
           <span className="strip-r"><span className="hrs"><Clock size={13} />{s.hours.split('·')[0]}</span><a href={`tel:${s.phone}`}><Phone size={13} />{s.phone}</a></span>

@@ -19,7 +19,7 @@ import SiteLayout from './catalog/SiteLayout';
 import GuidesPage, { GuideDetail } from './catalog/GuidesPage';
 import SharedView from './catalog/SharedView';
 import CustomerLogin from './catalog/CustomerLogin';
-import Catalog from './catalog/Catalog';
+import Catalog, { CategoryPage } from './catalog/Catalog';
 
 export default function App() {
   return (
@@ -27,6 +27,7 @@ export default function App() {
       <Route path="/" element={<Portal />} />
       <Route element={<SiteLayout />}>
         <Route path="/catalogue" element={<Catalog />} />
+        <Route path="/catalogue/c/:id" element={<CategoryPage />} />
         <Route path="/guides" element={<GuidesPage />} />
         <Route path="/guides/:id" element={<GuideDetail />} />
         <Route path="/s/:token" element={<SharedView />} />

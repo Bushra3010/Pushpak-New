@@ -21,6 +21,7 @@ export interface Category {
   name: string;
   prefix: string; // used for auto Part ID, e.g. AC
   color: string;
+  image?: string; // cover photo for the website tile (optional)
   description: string;
   fields: FieldDef[]; // spec fields for every product in this category
   subcategories: Subcategory[];

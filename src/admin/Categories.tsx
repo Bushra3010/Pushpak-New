@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Pencil, Trash2, FolderTree, ArrowUp, ArrowDown, ListPlus } from 'lucide-react';
 import { useDB, api, stockState, uid } from '../data/store';
 import type { Category, FieldDef, FieldType, ShapeKind, Subcategory } from '../data/types';
-import { Modal, useToast } from '../components/ui';
+import { Modal, useToast, compressImage } from '../components/ui';
+import { CategoryCover } from '../components/ApplianceArt';
 
 const COLORS = ['#1d4ed8', '#0891b2', '#7c3aed', '#db2777', '#c2410c', '#16a34a', '#475569', '#ca8a04', '#0d9488', '#dc2626'];
 const SHAPES: ShapeKind[] = ['box', 'cylinder', 'motor', 'board', 'coil', 'rod', 'gasket', 'tank', 'tool'];
@@ -143,6 +144,15 @@ function CategoryModal({ value, onClose, onSave }: { value: Category; onClose: (
             <label className="field span2"><span>Description</span><input value={c.description} onChange={(e) => setC({ ...c, description: e.target.value })} /></label>
             <div className="field"><span>Colour</span><div className="swatches">{COLORS.map((col) => <button key={col} className={c.color === col ? 'on' : ''} style={{ background: col }} onClick={() => setC({ ...c, color: col })} />)}</div></div>
             <label className="check"><input type="checkbox" checked={c.active} onChange={(e) => setC({ ...c, active: e.target.checked })} /> Active (shown on website)</label>
+            <div className="field span2"><span>Website tile photo (e.g. a photo of the AC / fridge)</span>
+              <div className="cover-ed">
+                <div className="cover-prev"><CategoryCover c={c} /></div>
+                <div className="row gap wrap">
+                  <label className="btn sm">Upload photo<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setC({ ...c, image: await compressImage(f, 700) }); e.target.value = ''; }} /></label>
+                  {c.image && <button className="btn sm danger" onClick={() => setC({ ...c, image: undefined })}>Use drawing instead</button>}
+                  <small className="hint">Without a photo, a clean drawing of the appliance is shown.</small>
+                </div>
+              </div></div>
           </div>
           <h4 className="sub-h">Part types (sub-categories)</h4>
           <table className="tbl compact">

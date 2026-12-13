@@ -600,3 +600,27 @@ html.shield .shield-msg { display: grid; place-items: center; position: fixed; i
 .post .c-count { top: auto; bottom: 10px; right: 12px; }
 .post-actions .btn { flex: 1; justify-content: center; padding: 0 10px; min-width: 0; }
 .post-actions .qty { flex: none; }
+
+/* ===== category-first website ===== */
+.cat-cover { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #fff; }
+.cat-cover.art { background: radial-gradient(circle at 50% 45%, #fff 40%, color-mix(in srgb, var(--c) 10%, #f3f6fb)); }
+.cat-cover.art svg { width: 100%; height: 100%; display: block; }
+.shop-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; margin-top: 16px; }
+.shop-tile { background: #fff; border: 1px solid var(--tint-line); border-radius: 18px; padding: 10px 10px 14px; text-align: left; display: grid; gap: 6px; transition: .15s; min-width: 0; }
+.shop-tile:hover { border-color: var(--pri); box-shadow: 0 10px 24px rgba(29, 78, 216, .15); transform: translateY(-2px); }
+.shop-tile .st-img { border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2); }
+.shop-tile b { font-size: 18px; color: var(--navy); padding: 4px 4px 0; }
+.st-go { display: flex; align-items: center; gap: 2px; color: var(--pri-600); font-weight: 600; font-size: 14.5px; padding: 0 4px; }
+.hero-art .cat-cover { background: transparent !important; max-width: 300px; filter: drop-shadow(0 18px 24px rgba(0,0,0,.25)); }
+.cat-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: center; background: #fff; border: 1px solid var(--tint-line); border-left: 6px solid var(--c); border-radius: 22px; padding: 20px 22px; }
+.cat-hero h1 { font-size: 34px; font-weight: 900; color: var(--navy); margin: 6px 0; letter-spacing: -.02em; }
+.ch-back { border: 0; background: var(--pri-50); color: var(--pri-600); font-weight: 700; border-radius: 99px; padding: 6px 12px; display: inline-flex; gap: 6px; align-items: center; margin-bottom: 12px; }
+.ch-img { border-radius: 14px; overflow: hidden; max-width: 320px; justify-self: end; width: 100%; }
+.chip em { font-style: normal; }
+.cover-ed { display: flex; gap: 12px; align-items: center; } .cover-prev { width: 150px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.cover-ed label.btn { cursor: pointer; }
+@media (max-width: 900px) {
+  .shop-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .shop-tile { padding: 8px 8px 12px; border-radius: 16px; } .shop-tile b { font-size: 15.5px; } .st-go { font-size: 13px; }
+  .cat-hero { padding: 16px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .cat-hero h1 { font-size: 26px; }
+}

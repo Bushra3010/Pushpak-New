@@ -46,7 +46,7 @@ export default function SiteLayout() {
 
   const add = (p: Product, qty = 1) => setLines((l) => (l.some((x) => x.productId === p.id) ? l.map((x) => (x.productId === p.id ? { ...x, qty: x.qty + qty } : x)) : [...l, { productId: p.id, qty }]));
   const count = lines.reduce((n, l) => n + l.qty, 0);
-  const search = (e: React.FormEvent) => { e.preventDefault(); if (loc.pathname !== '/catalogue') nav('/catalogue'); setTimeout(() => document.getElementById('browse')?.scrollIntoView({ behavior: 'smooth' }), 60); };
+  const search = (e: React.FormEvent) => { e.preventDefault(); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); };
   const mapSrc = `https://www.google.com/maps?q=${encodeURIComponent(s.mapQuery)}&output=embed`;
 
   return (
@@ -61,7 +61,7 @@ export default function SiteLayout() {
             <Link to="/catalogue" className="s-logo"><b>PUSHPAK</b><small>REFRIGERATION CENTRE</small></Link>
             <nav className="s-nav">
               <NavLink to="/catalogue" end>Home</NavLink>
-              <a onClick={() => { nav('/catalogue'); setTimeout(() => document.getElementById('cats')?.scrollIntoView({ behavior: 'smooth' }), 60); }}>Categories</a>
+              <a onClick={() => setCatsOpen(true)}>Categories</a>
               <NavLink to="/guides">Buying Guides</NavLink>
               <a href="#contact" onClick={(e) => { e.preventDefault(); document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }); }}>Contact</a>
             </nav>
@@ -116,7 +116,7 @@ export default function SiteLayout() {
         <nav className="bottom-nav">
           <NavLink to="/catalogue" end><Home size={21} /><span>Home</span></NavLink>
           <button onClick={() => { nav('/catalogue'); setTimeout(() => (document.querySelector('.s-search input') as HTMLInputElement)?.focus(), 60); }}><Search size={21} /><span>Search</span></button>
-          <button className="center" onClick={() => { setCatsOpen(true); if (loc.pathname !== '/catalogue') nav('/catalogue'); }}><span className="ring"><LayoutGrid size={24} /></span><span>Categories</span></button>
+          <button className="center" onClick={() => { setCatsOpen(true); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); }}><span className="ring"><LayoutGrid size={24} /></span><span>Categories</span></button>
           <button onClick={() => setListOpen(true)}><ClipboardList size={21} /><span>Enquiry {count}</span></button>
           <a href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>
         </nav>

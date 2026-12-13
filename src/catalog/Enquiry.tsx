@@ -10,7 +10,7 @@ export type Line = { productId: string; qty: number };
 export function EnquiryDrawer({ open, onClose, lines, setLines }: { open: boolean; onClose: () => void; lines: Line[]; setLines: (f: (l: Line[]) => Line[]) => void }) {
   const db = useDB();
   const cust = useCustomer();
-  const blank = { customerName: cust?.name ?? '', phone: cust?.phone ?? '', city: cust?.city ?? '', customerType: (cust?.type ?? 'Consumer') as CustomerType, note: '' };
+  const blank = { customerName: cust?.name ?? '', phone: cust?.phone ?? '', city: cust?.city ?? '', customerType: (cust?.type ?? localStorage.getItem('pushpak-browse-as') ?? 'Consumer') as CustomerType, note: '' };
   const [form, setForm] = useState(blank);
   const [done, setDone] = useState<Enquiry | null>(null);
   const [touched, setTouched] = useState(false);

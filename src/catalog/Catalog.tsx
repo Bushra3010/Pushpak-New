@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Briefcase, BookOpen, ChevronRight, PackageSearch, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, PackageSearch, X, User, Wrench, Store, Boxes, MessageCircle } from 'lucide-react';
 import { useDB, categoryOf, stockState, searchText, useCustomer, api } from '../data/store';
 import type { Category, Product } from '../data/types';
 import { Empty } from '../components/ui';
-import { CategoryCover } from '../components/ApplianceArt';
+import { CategoryCover, categoryLabel } from '../components/ApplianceArt';
+import type { CustomerType } from '../data/types';
 import { useSite, waLink } from './SiteLayout';
 import { ProductCard, ProductPost, visibleProducts } from './ProductPost';
+
+export const BUYER_KEY = 'pushpak-browse-as';
+const BUYERS: { type: CustomerType; label: string; icon: typeof User; note: string }[] = [
+  { type: 'Consumer', label: 'Customer', icon: User, note: 'Single replacement parts for your home appliance.' },
+  { type: 'Technician', label: 'Technician', icon: Wrench, note: 'Service parts with full specs — quick pickup for site jobs.' },
+  { type: 'Reseller / Shop owner', label: 'Retailer', icon: Store, note: 'Shop stock at reseller rates — ask for a quotation.' },
+  { type: 'Wholesale buyer', label: 'Wholesale buyer', icon: Boxes, note: 'Bulk quantities and best rates on your full requirement list.' },
+];
 
 /** Opens a product post from ?p= in the URL so back button closes it. */
 function usePost(list: Product[]) {
@@ -23,8 +32,8 @@ export function CategoryTiles({ cats, counts, onPick }: { cats: Category[]; coun
       {cats.map((c) => (
         <button key={c.id} className="shop-tile" onClick={() => onPick(c)}>
           <div className="st-img wm"><CategoryCover c={c} /></div>
-          <b>{c.name} Parts</b>
-          <span className="st-go">{counts[c.id] ?? 0} parts · Explore <ChevronRight size={16} /></span>
+          <b>{categoryLabel(c)}</b>
+          <span className="st-go">Explore category <ChevronRight size={16} /><em>{counts[c.id] ?? 0}</em></span>
         </button>
       ))}
     </div>
@@ -42,6 +51,8 @@ export default function Catalog() {
   const counts = Object.fromEntries(cats.map((c) => [c.id, visible.filter((p) => p.categoryId === c.id).length]));
   const [open, setOpen] = usePost(visible);
   useEffect(() => { if (cust) api.trackView(cust.id); }, [cust?.id]); // eslint-disable-line
+  const [buyer, setBuyerState] = useState<CustomerType>(() => (localStorage.getItem(BUYER_KEY) as CustomerType) || cust?.type || 'Consumer');
+  const setBuyer = (t: CustomerType) => { setBuyerState(t); localStorage.setItem(BUYER_KEY, t); };
 
   const results = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -77,10 +88,25 @@ export default function Catalog() {
             <h2>Shop by category</h2>
             <p className="muted">Choose your appliance to see only its spare parts.</p>
             <CategoryTiles cats={cats} counts={counts} onPick={pick} />
-            <div className="row gap quick">
-              <a className="btn outline" href={waLink(s.whatsapp, 'Hello Pushpak, I have a wholesale enquiry.')} target="_blank" rel="noreferrer"><Briefcase size={17} />Wholesale enquiries</a>
-              <Link className="btn outline" to="/guides"><BookOpen size={17} />Buying guides</Link>
+          </section>
+
+          <section className="panel">
+            <h2 className="h-sm">Browse as</h2>
+            <div className="browse-as">
+              {BUYERS.map((b) => (
+                <button key={b.type} className={`ba ${buyer === b.type ? 'on' : ''}`} onClick={() => setBuyer(b.type)}>
+                  <b.icon size={22} /><span>{b.label}</span>
+                </button>
+              ))}
             </div>
+            <p className="muted tiny center-t">{BUYERS.find((b) => b.type === buyer)?.note}</p>
+          </section>
+
+          <section className="cant-find">
+            <h3>Can't find your spare part?</h3>
+            <p>Send us the original part photo or model number.</p>
+            <a className="wa-text" href={waLink(s.whatsapp, `Hello Pushpak, I can't find a spare part. I am a ${buyer}. Sending the part photo / model number:`)} target="_blank" rel="noreferrer"><MessageCircle size={20} />WhatsApp Enquiry</a>
+            <Link className="link" to="/guides"><BookOpen size={15} style={{ verticalAlign: -3 }} /> Read our buying guides</Link>
           </section>
         </>
       )}
@@ -141,7 +167,7 @@ export function CategoryPage() {
         <div className="ch-txt">
           <button className="ch-back" onClick={() => nav('/catalogue')}><ArrowLeft size={16} />All categories</button>
           <small className="eyebrow">SPARE PARTS CATALOGUE</small>
-          <h1>{c.name} Parts</h1>
+          <h1>{categoryLabel(c)}</h1>
           <p className="muted">{c.description} · {inCat.length} parts</p>
         </div>
         <div className="ch-img wm"><CategoryCover c={c} /></div>
@@ -149,7 +175,7 @@ export function CategoryPage() {
 
       <section className="panel">
         <div className="chip-row">
-          <button className={`chip ${!sub ? 'on' : ''}`} onClick={() => setSub('')}>All {c.name} parts <em>{inCat.length}</em></button>
+          <button className={`chip ${!sub ? 'on' : ''}`} onClick={() => setSub('')}>All parts <em>{inCat.length}</em></button>
           {subs.map((sc) => <button key={sc.name} className={`chip ${sub === sc.name ? 'on' : ''}`} onClick={() => setSub(sc.name)}>{sc.name} <em>{inCat.filter((p) => p.subcategory === sc.name).length}</em></button>)}
         </div>
         <div className="filters">

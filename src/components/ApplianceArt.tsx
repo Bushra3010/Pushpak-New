@@ -1,5 +1,13 @@
 import type { Category } from '../data/types';
 
+/** Heading used on the website, e.g. "AC Spare Parts". */
+export function categoryLabel(c: Category) {
+  if (/air cond/i.test(c.name)) return 'AC Spare Parts';
+  if (/refrigerant/i.test(c.name)) return 'Refrigerant Gas';
+  const appliance = ['fridge', 'washer', 'microwave'].includes(artFor(c));
+  return appliance && !/parts$/i.test(c.name) ? `${c.name} Parts` : c.name;
+}
+
 /** Category cover: uploaded photo if any, otherwise a clean appliance illustration. */
 export function CategoryCover({ c }: { c: Category }) {
   if (c.image) return <img className="cat-cover" src={c.image} alt={c.name} draggable={false} />;

@@ -638,3 +638,23 @@ html.shield .shield-msg { display: grid; place-items: center; position: fixed; i
 @media (max-width: 900px) { .browse-as { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .st-go { white-space: nowrap; }
 @media (max-width: 900px) { .st-go em { display: none; } }
+
+/* ===== customer login: website view (desktop) + mobile view ===== */
+.c-login-wrap { width: min(1180px, 100%); display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); background: #fff; border: 1px solid var(--tint-line); border-radius: 26px; overflow: hidden; box-shadow: 0 24px 60px rgba(11, 27, 63, .12); margin-top: 10px; }
+.c-login-wrap .c-login-card { width: 100%; border: 0; border-radius: 0; box-shadow: none; padding: 44px 48px; align-content: center; }
+.c-login-art { background: linear-gradient(150deg, #0b1b3f 0%, #1e40af 60%, #2563eb 100%); color: #fff; padding: 44px 46px; display: grid; gap: 18px; align-content: center; }
+.c-login-art h1 { font-size: 38px; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; margin: 0; }
+.c-login-art > p { color: #c7d7fb; margin: 0; font-size: 17px; }
+.cla-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cla-tile { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 6px 6px 8px; display: grid; gap: 6px; text-align: center; }
+.cla-tile .cat-cover { border-radius: 10px; }
+.cla-tile span { font-size: 12.5px; font-weight: 700; color: #e6eeff; line-height: 1.2; }
+.cla-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; color: #e6eeff; font-size: 15.5px; }
+.cla-points li { display: flex; gap: 10px; align-items: center; } .cla-points svg { color: #93c5fd; flex: none; }
+.cla-shop { display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,.18); padding-top: 14px; color: #c7d7fb; font-size: 14px; }
+.cla-shop span { display: flex; gap: 8px; align-items: flex-start; } .cla-shop svg { flex: none; margin-top: 2px; }
+@media (max-width: 900px) {
+  .c-login-wrap { grid-template-columns: 1fr; border-radius: 22px; box-shadow: none; width: min(460px, 100%); }
+  .c-login-art { display: none; }
+  .c-login-wrap .c-login-card { padding: 22px 18px; }
+}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Save, Wand2, Upload, Trash2, Star, AlertTriangle, ImagePlus, ArrowLeftRight } from 'lucide-react';
-import { useDB, api, suggestSku, findDuplicates, categoryOf, uid } from '../data/store';
+import { ArrowLeft, Save, Wand2, Upload, Trash2, Star, AlertTriangle, ImagePlus, ArrowLeftRight, Share2, Plus, ArrowUp, ArrowDown } from 'lucide-react';
+import { useDB, api, suggestSku, findDuplicates, categoryOf, uid, fieldsFor, specList, can, useStaff } from '../data/store';
+import { ShareModal, type SharePreset } from './ShareModal';
+import type { FieldDef } from '../data/types';
 import type { Product, ProductImage } from '../data/types';
 import { useToast, compressImage, StockBadge, fmtDate, inr } from '../components/ui';
 import { PartImage } from '../components/PartImage';
@@ -9,7 +11,7 @@ import { StockModal } from './Products';
 
 const blank = (): Product => ({
   id: uid('prd'), sku: '', name: '', categoryId: '', subcategory: '', brand: '', modelRef: '', description: '',
-  capacity: '', dimensions: '', weight: '', colour: '', suitableFor: '', packUnit: '1 unit / pack', hsn: '',
+  specs: {}, customSpecs: [], hsn: '',
   stockQty: 0, reorderLevel: 5, unit: 'pcs', location: '', costPrice: null, sellingPrice: null, priceOnRequest: false,
   images: [], tags: [], status: 'active', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
 });
@@ -31,6 +33,10 @@ export default function ProductForm() {
   const [activeImg, setActiveImg] = useState(0);
   const [stockOpen, setStockOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const staff = useStaff();
+  const [share, setShare] = useState<SharePreset | null>(null);
+  const canCost = can('products.cost', staff);
+  const canEdit = can('products.edit', staff);
 
   useEffect(() => { if (existing) setP(existing); }, [id]); // eslint-disable-line
   // keep stock in sync after stock movement
@@ -51,6 +57,9 @@ export default function ProductForm() {
   if (!p.sku.trim()) errors.sku = 'Part ID is required';
   else if (dup.skuTaken) errors.sku = `Part ID already used by "${dup.skuTaken.name}"`;
   if (!p.brand) errors.brand = 'Select a brand';
+  const fields = fieldsFor(db, p.categoryId, p.subcategory);
+  fields.filter((f) => f.required && !p.specs[f.key]?.trim()).forEach((f) => { errors[`spec_${f.key}`] = `${f.label} is required`; });
+  const setSpec = (k: string, v: string) => setP((x) => ({ ...x, specs: { ...x.specs, [k]: v } }));
   const valid = Object.keys(errors).length === 0;
   const err = (k: string) => touched && errors[k] ? <em className="err">{errors[k]}</em> : null;
 
@@ -87,9 +96,10 @@ export default function ProductForm() {
             <p className="muted">{isNew ? 'Create a new spare part in the item master' : <>Part ID <span className="mono">{existing!.sku}</span> · last updated {fmtDate(existing!.updatedAt, true)}</>}</p></div>
         </div>
         <div className="row gap">
-          {!isNew && <button className="btn" onClick={() => setStockOpen(true)}><ArrowLeftRight size={15} />Stock in/out</button>}
+          {!isNew && can('shares.manage', staff) && <button className="btn" onClick={() => setShare({ scope: 'product', refIds: [existing!.id], label: `${existing!.name} (${existing!.sku})` })}><Share2 size={15} />Share</button>}
+          {!isNew && can('stock.post', staff) && <button className="btn" onClick={() => setStockOpen(true)}><ArrowLeftRight size={15} />Stock in/out</button>}
           {isNew && <button className="btn" onClick={() => save('draft')} disabled={saving}>Save as draft</button>}
-          <button className="btn primary" onClick={() => save()} disabled={saving}><Save size={15} />{saving ? 'Saving…' : 'Save item'}</button>
+          <button className="btn primary" onClick={() => save()} disabled={saving || !canEdit}><Save size={15} />{saving ? 'Saving…' : 'Save item'}</button>
         </div>
       </div>
 
@@ -125,20 +135,29 @@ export default function ProductForm() {
               <label className="field"><span>Model / Part reference</span><input value={p.modelRef} onChange={(e) => set('modelRef', e.target.value)} placeholder="e.g. 450 VAC" /></label>
               <label className="field"><span>Status</span>
                 <select value={p.status} onChange={(e) => set('status', e.target.value as Product['status'])}><option value="active">Active (visible in catalogue)</option><option value="draft">Draft (hidden)</option><option value="archived">Archived</option></select></label>
-              <label className="field span2"><span>Description</span><textarea rows={3} value={p.description} onChange={(e) => set('description', e.target.value)} placeholder="Short description shown in catalogue" /></label>
+              <label className="field span2"><span>Description (website shows first 2 lines, then “more”)</span><textarea rows={6} value={p.description} onChange={(e) => set('description', e.target.value)} placeholder="Write anything: features, compatibility, installation tips… Use new lines and • bullets." /></label>
             </div>
           </section>
 
           <section className="card">
-            <div className="card-head"><h3>2 · Specifications</h3></div>
+            <div className="card-head"><h3>2 · Specifications</h3><span className="tiny muted">Fields come from <Link className="link" to="/admin/categories">Categories &amp; Fields</Link></span></div>
+            {!cat && <p className="muted tiny">Select a category and part type to see its fields.</p>}
             <div className="form-grid three">
-              <label className="field"><span>Capacity / rating</span><input value={p.capacity} onChange={(e) => set('capacity', e.target.value)} placeholder="45 + 5 µF" /></label>
-              <label className="field"><span>Dimensions / size</span><input value={p.dimensions} onChange={(e) => set('dimensions', e.target.value)} placeholder="65 × 120 mm" /></label>
-              <label className="field"><span>Weight / net content</span><input value={p.weight} onChange={(e) => set('weight', e.target.value)} placeholder="0.28 kg" /></label>
-              <label className="field"><span>Colour</span><input value={p.colour} onChange={(e) => set('colour', e.target.value)} /></label>
-              <label className="field"><span>Pack / unit</span><input value={p.packUnit} onChange={(e) => set('packUnit', e.target.value)} /></label>
+              {fields.map((fd) => <SpecInput key={fd.key} fd={fd} value={p.specs[fd.key] ?? ''} onChange={(v) => setSpec(fd.key, v)} err={err(`spec_${fd.key}`)} />)}
               <label className="field"><span>HSN code</span><input value={p.hsn} onChange={(e) => set('hsn', e.target.value)} /></label>
-              <label className="field span3"><span>Suitable for / compatibility</span><input value={p.suitableFor} onChange={(e) => set('suitableFor', e.target.value)} placeholder="Appliances or models this part fits" /></label>
+            </div>
+            <h4 className="sub-h">Extra fields for this item only</h4>
+            <div className="custom-specs">
+              {p.customSpecs.map((cs, i) => (
+                <div key={i} className="cs-row">
+                  <input value={cs.label} placeholder="Field name (e.g. Warranty)" onChange={(e) => set('customSpecs', p.customSpecs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                  <input value={cs.value} placeholder="Value" onChange={(e) => set('customSpecs', p.customSpecs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+                  <button className="icon-btn danger" onClick={() => set('customSpecs', p.customSpecs.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+                </div>
+              ))}
+              <button className="btn sm" onClick={() => set('customSpecs', [...p.customSpecs, { label: '', value: '' }])}><Plus size={14} />Add extra field</button>
+            </div>
+            <div className="form-grid three" style={{ marginTop: 14 }}>
               <label className="field span3"><span>Search tags</span>
                 <div className="tags-input">
                   {p.tags.map((t) => <span key={t} className="chip">{t}<button onClick={() => set('tags', p.tags.filter((x) => x !== t))}>×</button></span>)}
@@ -149,7 +168,7 @@ export default function ProductForm() {
           </section>
 
           <section className="card">
-            <div className="card-head"><h3>3 · Photos</h3><span className="tiny muted">JPG/PNG · auto-compressed · first photo is the cover</span></div>
+            <div className="card-head"><h3>3 · Photos</h3><span className="tiny muted">Shown as a swipe gallery in this order · first = cover</span></div>
             <div className="dropzone" onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFiles(e.dataTransfer.files); }}>
               <Upload size={22} /><b>Click or drag photos here</b><small>Front, side, back, dimensions, nameplate…</small>
@@ -165,7 +184,10 @@ export default function ProductForm() {
                       {VIEWS.map((v) => <option key={v}>{v}</option>)}
                     </select>
                     <div className="img-act">
+                      {i > 0 && <button className="icon-btn" title="Move earlier" onClick={() => { const n = [...p.images]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; set('images', n); }}><ArrowUp size={14} /></button>}
+                      {i < p.images.length - 1 && <button className="icon-btn" title="Move later" onClick={() => { const n = [...p.images]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; set('images', n); }}><ArrowDown size={14} /></button>}
                       {i > 0 && <button className="icon-btn" title="Make cover" onClick={() => set('images', [im, ...p.images.filter((x) => x.id !== im.id)])}><Star size={14} /></button>}
+                      {!isNew && can('shares.manage', staff) && <button className="icon-btn" title="Share this photo" onClick={() => setShare({ scope: 'photo', refIds: [p.id], photoId: im.id, label: `${p.name} – ${im.label} photo` })}><Share2 size={14} /></button>}
                       <button className="icon-btn danger" title="Remove" onClick={() => set('images', p.images.filter((x) => x.id !== im.id))}><Trash2 size={14} /></button>
                     </div>
                   </div>
@@ -184,11 +206,11 @@ export default function ProductForm() {
               <label className="field"><span>Unit</span><select value={p.unit} onChange={(e) => set('unit', e.target.value)}>{['pcs', 'set', 'pack', 'coil', 'length', 'kg', 'cyl', 'can', 'box'].map((u) => <option key={u}>{u}</option>)}</select></label>
               <label className="field"><span>Reorder level</span><input type="number" min={0} value={p.reorderLevel} onChange={(e) => set('reorderLevel', Math.max(0, +e.target.value))} /></label>
               <label className="field"><span>Storage location (Rack / Bin)</span><input className="mono" value={p.location} onChange={(e) => set('location', e.target.value.toUpperCase())} placeholder="A1-R2-B03" /></label>
-              <label className="field"><span>Cost price (₹)</span><input type="number" min={0} value={p.costPrice ?? ''} onChange={(e) => set('costPrice', e.target.value === '' ? null : +e.target.value)} /></label>
+              {canCost && <label className="field"><span>Cost price (₹)</span><input type="number" min={0} value={p.costPrice ?? ''} onChange={(e) => set('costPrice', e.target.value === '' ? null : +e.target.value)} /></label>}
               <label className="field"><span>Selling price (₹)</span><input type="number" min={0} value={p.sellingPrice ?? ''} disabled={p.priceOnRequest} onChange={(e) => set('sellingPrice', e.target.value === '' ? null : +e.target.value)} /></label>
               <label className="check span3"><input type="checkbox" checked={p.priceOnRequest} onChange={(e) => set('priceOnRequest', e.target.checked)} /> Price on request (hide price, customer must enquire)</label>
             </div>
-            {p.costPrice != null && p.sellingPrice != null && !p.priceOnRequest && p.sellingPrice > 0 && (
+            {canCost && p.costPrice != null && p.sellingPrice != null && !p.priceOnRequest && p.sellingPrice > 0 && (
               <p className="tiny muted">Margin: <b>{inr(p.sellingPrice - p.costPrice)}</b> ({Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100)}%)</p>
             )}
           </section>
@@ -204,8 +226,7 @@ export default function ProductForm() {
             <dl className="kv">
               <dt>Category</dt><dd>{cat?.name ?? '—'} / {p.subcategory || '—'}</dd>
               <dt>Model / Ref</dt><dd>{p.modelRef || '—'}</dd>
-              <dt>Capacity</dt><dd>{p.capacity || '—'}</dd>
-              <dt>Size</dt><dd>{p.dimensions || '—'}</dd>
+              {specList(db, p).slice(0, 6).flatMap((x, i) => [<dt key={`l${i}`}>{x.label}</dt>, <dd key={`v${i}`}>{x.value}</dd>])}
               <dt>Stock</dt><dd><StockBadge p={p} /></dd>
               <dt>Price</dt><dd>{p.priceOnRequest ? 'Price on request' : inr(p.sellingPrice)}</dd>
             </dl>
@@ -226,6 +247,14 @@ export default function ProductForm() {
         </aside>
       </div>
       <StockModal product={stockOpen ? existing ?? null : null} onClose={() => setStockOpen(false)} />
+      <ShareModal preset={share} onClose={() => setShare(null)} />
     </div>
   );
+}
+
+function SpecInput({ fd, value, onChange, err }: { fd: FieldDef; value: string; onChange: (v: string) => void; err: React.ReactNode }) {
+  const label = <span>{fd.label}{fd.unit ? ` (${fd.unit})` : ''}{fd.required ? ' *' : ''}</span>;
+  if (fd.type === 'textarea') return <label className="field span3">{label}<textarea rows={2} value={value} onChange={(e) => onChange(e.target.value)} />{err}</label>;
+  if (fd.type === 'select') return <label className="field">{label}<select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Select…</option>{(fd.options ?? []).map((o) => <option key={o}>{o}</option>)}</select>{err}</label>;
+  return <label className="field">{label}<input type={fd.type === 'number' ? 'number' : 'text'} value={value} onChange={(e) => onChange(e.target.value)} />{err}</label>;
 }

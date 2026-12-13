@@ -1,8 +1,20 @@
 // Domain types. These map 1:1 to the future Supabase tables
-// (categories, brands, products, stock_movements, enquiries, activity_log).
+// (categories, brands, products, stock_movements, enquiries, staff, customers, shares, guides, activity_log).
 
 export type ProductStatus = 'active' | 'draft' | 'archived';
 export type ShapeKind = 'cylinder' | 'motor' | 'board' | 'box' | 'coil' | 'rod' | 'gasket' | 'tank' | 'tool';
+
+/** A specification field the admin defines for a category or a part type. */
+export type FieldType = 'text' | 'number' | 'select' | 'textarea';
+export interface FieldDef {
+  key: string;
+  label: string;
+  type: FieldType;
+  unit?: string;
+  options?: string[]; // for select
+  showOnCard: boolean; // show on the catalogue card (max ~3 look best)
+  required?: boolean;
+}
 
 export interface Category {
   id: string;
@@ -10,6 +22,7 @@ export interface Category {
   prefix: string; // used for auto Part ID, e.g. AC
   color: string;
   description: string;
+  fields: FieldDef[]; // spec fields for every product in this category
   subcategories: Subcategory[];
   active: boolean;
   createdAt: string;
@@ -19,6 +32,7 @@ export interface Subcategory {
   name: string;
   code: string; // e.g. CAP
   shape: ShapeKind;
+  fields: FieldDef[]; // extra fields only for this part type
 }
 
 export interface Brand {
@@ -30,7 +44,12 @@ export interface Brand {
 export interface ProductImage {
   id: string;
   label: string; // Front / Side / Back / Dimensions / Other
-  src: string; // data URL (dummy) -> Supabase Storage public URL later
+  src: string; // data URL (dummy) -> Supabase Storage URL later
+}
+
+export interface CustomSpec {
+  label: string;
+  value: string;
 }
 
 export interface Product {
@@ -41,20 +60,15 @@ export interface Product {
   subcategory: string;
   brand: string;
   modelRef: string;
-  description: string;
-  // specifications
-  capacity: string;
-  dimensions: string;
-  weight: string;
-  colour: string;
-  suitableFor: string;
-  packUnit: string;
+  description: string; // long text; catalogue shows first lines + "more"
+  specs: Record<string, string>; // values for category + part-type fields
+  customSpecs: CustomSpec[]; // one-off fields for this product only
   hsn: string;
   // inventory
   stockQty: number;
   reorderLevel: number;
   unit: string;
-  location: string; // rack / bin
+  location: string;
   // pricing
   costPrice: number | null;
   sellingPrice: number | null;
@@ -75,7 +89,7 @@ export interface StockMovement {
   sku: string;
   productName: string;
   type: MovementType;
-  qty: number; // signed effect on stock
+  qty: number;
   balance: number;
   reason: string;
   reference: string;
@@ -95,7 +109,7 @@ export interface EnquiryItem {
 
 export interface Enquiry {
   id: string;
-  number: string; // ENQ-0001
+  number: string;
   customerName: string;
   phone: string;
   city: string;
@@ -104,6 +118,75 @@ export interface Enquiry {
   items: EnquiryItem[];
   status: EnquiryStatus;
   createdAt: string;
+}
+
+// ---------- staff & roles ----------
+export type Role = 'super_admin' | 'admin' | 'sub_admin';
+
+export interface StaffUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: Role;
+  pin: string; // demo password; Supabase Auth later
+  active: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+// ---------- catalogue access (approved viewers) ----------
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  type: CustomerType;
+  accessCode: string; // 6-digit code given by the shop
+  active: boolean;
+  expiresAt: string | null; // access ends on this date
+  allowedCategoryIds: string[]; // empty = all categories
+  canSeePrices: boolean;
+  canShare: boolean; // may forward items to other approved customers
+  lastSeenAt: string | null;
+  views: number;
+  createdAt: string;
+}
+
+export type ShareScope = 'product' | 'photo' | 'category' | 'brand' | 'selection';
+
+export interface Share {
+  id: string;
+  token: string;
+  recipientId: string; // only this customer can open the link
+  scope: ShareScope;
+  refIds: string[]; // product ids / category id / brand name
+  photoId?: string; // for a single photo share
+  note: string;
+  expiresAt: string | null;
+  revoked: boolean;
+  views: number;
+  lastOpenedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+// ---------- buying guides ----------
+export interface GuideSection {
+  id: string;
+  heading: string;
+  body: string;
+}
+
+export interface Guide {
+  id: string;
+  title: string;
+  categoryId: string;
+  summary: string;
+  sections: GuideSection[];
+  productIds: string[];
+  status: 'published' | 'draft';
+  updatedAt: string;
 }
 
 export interface Activity {
@@ -117,13 +200,21 @@ export interface Activity {
 export interface Settings {
   companyName: string;
   tagline: string;
+  about: string;
   address: string;
+  mapQuery: string;
+  hours: string;
   phone: string;
   whatsapp: string;
   email: string;
   gstin: string;
+  facebook: string;
+  instagram: string;
+  youtube: string;
   showPricesInCatalogue: boolean;
   showStockInCatalogue: boolean;
+  requireCatalogueLogin: boolean;
+  protectContent: boolean; // watermark + block copy / save / print
 }
 
 export interface DB {
@@ -133,6 +224,10 @@ export interface DB {
   products: Product[];
   movements: StockMovement[];
   enquiries: Enquiry[];
+  staff: StaffUser[];
+  customers: Customer[];
+  shares: Share[];
+  guides: Guide[];
   activity: Activity[];
   settings: Settings;
 }

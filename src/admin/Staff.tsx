@@ -1,0 +1,82 @@
+import { useState } from 'react';
+import { Plus, Pencil, Trash2, Check, X } from 'lucide-react';
+import { useDB, api, uid, useStaff, ROLE_LABEL, ROLE_PERMS, PERM_LABEL, type Perm } from '../data/store';
+import type { Role, StaffUser } from '../data/types';
+import { Modal, useToast, timeAgo } from '../components/ui';
+
+const ROLES: Role[] = ['super_admin', 'admin', 'sub_admin'];
+
+export default function Staff() {
+  const db = useDB();
+  const me = useStaff()!;
+  const toast = useToast();
+  const [edit, setEdit] = useState<StaffUser | null>(null);
+  const supers = db.staff.filter((s) => s.role === 'super_admin' && s.active).length;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><h1>Staff &amp; Roles</h1><p className="muted">Who can log in to the admin panel and what each role can do.</p></div>
+        <button className="btn primary" onClick={() => setEdit({ id: uid('st'), name: '', email: '', phone: '', role: 'sub_admin', pin: String(Math.floor(1000 + Math.random() * 9000)), active: true, lastLoginAt: null, createdAt: new Date().toISOString() })}><Plus size={15} />Add staff</button>
+      </div>
+
+      <div className="card flush">
+        <table className="tbl">
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+          <tbody>
+            {db.staff.map((s) => (
+              <tr key={s.id}>
+                <td><b>{s.name}</b>{s.id === me.id && <small className="muted">You</small>}</td>
+                <td>{s.email}</td><td>{s.phone}</td>
+                <td><span className={`role-pill r-${s.role}`}>{ROLE_LABEL[s.role]}</span></td>
+                <td>{s.active ? <span className="badge st-active">active</span> : <span className="badge st-archived">disabled</span>}</td>
+                <td className="muted">{s.lastLoginAt ? timeAgo(s.lastLoginAt) : 'Never'}</td>
+                <td className="actions">
+                  <button className="icon-btn" onClick={() => setEdit({ ...s })}><Pencil size={15} /></button>
+                  <button className="icon-btn danger" disabled={s.id === me.id} title={s.id === me.id ? 'You cannot remove yourself' : 'Remove'}
+                    onClick={async () => { await api.deleteStaff(s.id); toast(`${s.name} removed`); }}><Trash2 size={15} /></button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <section className="card">
+        <div className="card-head"><h3>Role permissions</h3><span className="tiny muted">Fixed for the demo — can be made editable later</span></div>
+        <table className="tbl compact perm-tbl">
+          <thead><tr><th>Permission</th>{ROLES.map((r) => <th key={r} className="center-c">{ROLE_LABEL[r]}</th>)}</tr></thead>
+          <tbody>
+            {(Object.keys(PERM_LABEL) as Perm[]).map((p) => (
+              <tr key={p}><td>{PERM_LABEL[p]}</td>
+                {ROLES.map((r) => <td key={r} className="center-c">{ROLE_PERMS[r].includes(p) ? <Check size={16} className="green" /> : <X size={16} className="muted" />}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {edit && (
+        <Modal open onClose={() => setEdit(null)} title={edit.name ? `Edit · ${edit.name}` : 'Add staff'} width={520}
+          footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
+            <button className="btn primary" onClick={async () => {
+              if (!edit.name.trim() || !edit.email.trim() || edit.pin.length < 4) { toast('Name, email and a 4-digit PIN are required', 'warn'); return; }
+              if (db.staff.some((x) => x.id !== edit.id && x.email.toLowerCase() === edit.email.toLowerCase())) { toast('Email already used', 'warn'); return; }
+              const old = db.staff.find((x) => x.id === edit.id);
+              if (old?.role === 'super_admin' && supers <= 1 && (edit.role !== 'super_admin' || !edit.active)) { toast('Keep at least one active Super Admin', 'warn'); return; }
+              await api.saveStaff(edit); toast('Staff saved'); setEdit(null);
+            }}>Save</button></>}>
+          <div className="form-grid">
+            <label className="field span2"><span>Full name</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+            <label className="field"><span>Email (login)</span><input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></label>
+            <label className="field"><span>Phone</span><input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
+            <label className="field"><span>Role</span><select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
+            <label className="field"><span>PIN (demo password)</span><input className="mono" maxLength={6} value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} /></label>
+            <label className="check span2"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Account active</label>
+          </div>
+          <p className="tiny muted">{ROLE_LABEL[edit.role]} can: {ROLE_PERMS[edit.role].map((p) => PERM_LABEL[p]).join(' · ')}</p>
+        </Modal>
+      )}
+    </div>
+  );
+}

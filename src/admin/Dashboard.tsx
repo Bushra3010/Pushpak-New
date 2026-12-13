@@ -1,12 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Package, Boxes, AlertTriangle, PackageX, Inbox, IndianRupee, ArrowUpRight, ArrowDownRight } from 'lucide-react';
-import { useDB, stockState, categoryOf } from '../data/store';
+import { useDB, stockState, categoryOf, can, useStaff } from '../data/store';
 import { StockBadge, StatusBadge, inr, timeAgo } from '../components/ui';
 import { PartImage } from '../components/PartImage';
 
 export default function Dashboard() {
   const db = useDB();
   const nav = useNavigate();
+  const canCost = can('products.cost', useStaff());
   const active = db.products.filter((p) => p.status !== 'archived');
   const units = active.reduce((s, p) => s + p.stockQty, 0);
   const low = active.filter((p) => stockState(p) === 'low');
@@ -27,7 +28,7 @@ export default function Dashboard() {
   const kpis = [
     { icon: Package, label: 'Total items (SKUs)', value: active.length, sub: `${db.categories.length} categories · ${db.brands.length} brands`, tone: 'blue', to: '/admin/products' },
     { icon: Boxes, label: 'Units in stock', value: units.toLocaleString('en-IN'), sub: <><ArrowUpRight size={13} className="up" />{weekIn} in · <ArrowDownRight size={13} className="down" />{weekOut} out (7d)</>, tone: 'teal', to: '/admin/stock' },
-    { icon: IndianRupee, label: 'Stock value (cost)', value: inr(value), sub: 'Excludes price-on-request items', tone: 'violet', to: '/admin/products' },
+    ...(canCost ? [{ icon: IndianRupee, label: 'Stock value (cost)', value: inr(value), sub: 'Excludes price-on-request items', tone: 'violet', to: '/admin/products' }] : [{ icon: IndianRupee, label: 'Approved customers', value: db.customers.filter((c) => c.active).length, sub: `${db.shares.length} private links shared`, tone: 'violet', to: '/admin/shares' }]),
     { icon: AlertTriangle, label: 'Low stock', value: low.length, sub: 'At or below reorder level', tone: 'amber', to: '/admin/products?stock=low' },
     { icon: PackageX, label: 'Out of stock', value: out.length, sub: 'Needs purchase', tone: 'red', to: '/admin/products?stock=out' },
     { icon: Inbox, label: 'Open enquiries', value: openEnq.length, sub: `${db.enquiries.length} total received`, tone: 'green', to: '/admin/enquiries' },
@@ -60,7 +61,7 @@ export default function Dashboard() {
                   <td><span className="dot" style={{ background: c.color }} />{c.name}</td>
                   <td className="num">{items}</td>
                   <td className="num">{units.toLocaleString('en-IN')}</td>
-                  <td><div className="bar"><i style={{ width: `${(value / maxVal) * 100}%`, background: c.color }} /></div><small className="muted">{inr(value)}</small></td>
+                  <td><div className="bar"><i style={{ width: `${(value / maxVal) * 100}%`, background: c.color }} /></div>{canCost && <small className="muted">{inr(value)}</small>}</td>
                   <td className="num">{alerts ? <span className="badge stock-low">{alerts}</span> : <span className="muted">—</span>}</td>
                 </tr>
               ))}

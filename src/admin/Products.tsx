@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Download, Plus, Pencil, Trash2, Copy, ArrowLeftRight, Archive, CheckCircle, PackageSearch, LayoutGrid, List } from 'lucide-react';
-import { useDB, api, stockState, categoryOf, suggestSku, uid } from '../data/store';
+import { Search, Download, Plus, Pencil, Trash2, Copy, ArrowLeftRight, Archive, CheckCircle, PackageSearch, LayoutGrid, List, Share2 } from 'lucide-react';
+import { useDB, api, stockState, categoryOf, suggestSku, uid, searchText, specList, can, useStaff } from '../data/store';
+import { ShareModal, type SharePreset } from './ShareModal';
 import type { MovementType, Product } from '../data/types';
 import { Modal, StockBadge, StatusBadge, Empty, useToast, inr, fmtDate } from '../components/ui';
 import { PartImage } from '../components/PartImage';
@@ -25,6 +26,13 @@ export default function Products() {
   const [view, setView] = useState<'table' | 'grid'>('table');
   const [adjust, setAdjust] = useState<Product | null>(null);
   const [confirmDel, setConfirmDel] = useState<string[] | null>(null);
+  const [share, setShare] = useState<SharePreset | null>(null);
+  const staff = useStaff();
+  const canCost = can('products.cost', staff);
+  const canDel = can('products.delete', staff);
+  const canEdit = can('products.edit', staff);
+  const canShare = can('shares.manage', staff);
+  const canStock = can('stock.post', staff);
 
   useEffect(() => setQ(sp.get('q') ?? ''), [sp]);
   useEffect(() => setPage(1), [q, cat, sub, brand, stock, status]);
@@ -40,8 +48,7 @@ export default function Products() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return db.products
       .filter((p) => {
-        const c = categoryOf(db, p.categoryId);
-        const hay = [p.sku, p.name, p.brand, p.modelRef, p.subcategory, c?.name, p.capacity, p.dimensions, p.suitableFor, p.location, ...p.tags].join(' ').toLowerCase();
+        const hay = searchText(db, p);
         if (words.some((w) => !hay.includes(w))) return false;
         if (cat && p.categoryId !== cat) return false;
         if (sub && p.subcategory !== sub) return false;
@@ -70,9 +77,9 @@ export default function Products() {
   );
 
   const exportCsv = () => {
-    const cols: (keyof Product)[] = ['sku', 'name', 'brand', 'subcategory', 'modelRef', 'capacity', 'dimensions', 'stockQty', 'unit', 'reorderLevel', 'location', 'costPrice', 'sellingPrice', 'status'];
-    const lines = [['category', ...cols].join(',')].concat(
-      rows.map((p) => [categoryOf(db, p.categoryId)?.name ?? '', ...cols.map((c) => p[c] ?? '')].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')),
+    const cols: (keyof Product)[] = ['sku', 'name', 'brand', 'subcategory', 'modelRef', 'stockQty', 'unit', 'reorderLevel', 'location', ...(canCost ? ['costPrice' as const] : []), 'sellingPrice', 'status'];
+    const lines = [['category', ...cols, 'specifications'].join(',')].concat(
+      rows.map((p) => [categoryOf(db, p.categoryId)?.name ?? '', ...cols.map((c) => p[c] ?? ''), specList(db, p).map((x) => `${x.label}: ${x.value}`).join(' | ')].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')),
     );
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
@@ -126,6 +133,7 @@ export default function Products() {
           <select value={status} onChange={(e) => setParam('status', e.target.value)}>
             <option value="">Active + Draft</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option>
           </select>
+          {canShare && (cat || brand) && <button className="btn sm" onClick={() => setShare(cat ? { scope: 'category', refIds: [cat], label: `All ${catObj?.name} items` } : { scope: 'brand', refIds: [brand], label: `All ${brand} items` })}><Share2 size={14} />Share this {cat ? 'category' : 'brand'}</button>}
           {(q || cat || brand || stock || status) && <button className="btn ghost sm" onClick={() => { setQ(''); setSp({}, { replace: true }); }}>Clear</button>}
           <div className="seg">
             <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')} title="Table"><List size={15} /></button>
@@ -136,9 +144,11 @@ export default function Products() {
         {sel.length > 0 && (
           <div className="bulkbar">
             <b>{sel.length} selected</b>
+            {canShare && <button className="btn sm" onClick={() => setShare({ scope: 'selection', refIds: sel, label: `${sel.length} selected items` })}><Share2 size={14} />Share selected</button>}
+            {canDel && <>
             <button className="btn sm" onClick={async () => { await api.setStatus(sel, 'active'); toast('Marked active'); setSel([]); }}><CheckCircle size={14} />Mark active</button>
             <button className="btn sm" onClick={async () => { await api.setStatus(sel, 'archived'); toast('Archived'); setSel([]); }}><Archive size={14} />Archive</button>
-            <button className="btn sm danger" onClick={() => setConfirmDel(sel)}><Trash2 size={14} />Delete</button>
+            <button className="btn sm danger" onClick={() => setConfirmDel(sel)}><Trash2 size={14} />Delete</button></>}
             <button className="btn ghost sm" onClick={() => setSel([])}>Cancel</button>
           </div>
         )}
@@ -165,16 +175,17 @@ export default function Products() {
                       <td><b className="nm">{p.name}</b><small className="muted">{p.modelRef}</small></td>
                       <td><span className="dot" style={{ background: c?.color }} />{c?.name}<small className="muted">{p.subcategory}</small></td>
                       <td>{p.brand}</td>
-                      <td className="muted">{p.capacity}</td>
+                      <td className="muted">{specList(db, p, true)[0]?.value ?? '—'}</td>
                       <td className="num"><StockBadge p={p} showQty={false} /><b className={`qty ${stockState(p)}`}>{p.stockQty}</b> <small className="muted">{p.unit}</small></td>
                       <td className="mono muted">{p.location || '—'}</td>
                       <td className="num">{p.priceOnRequest ? <span className="muted">On request</span> : inr(p.sellingPrice)}</td>
                       <td><StatusBadge value={p.status} /></td>
                       <td className="actions">
-                        <button className="icon-btn" title="Stock in / out" onClick={() => setAdjust(p)}><ArrowLeftRight size={15} /></button>
+                        {canShare && <button className="icon-btn" title="Share privately" onClick={() => setShare({ scope: 'product', refIds: [p.id], label: `${p.name} (${p.sku})` })}><Share2 size={15} /></button>}
+                        {canStock && <button className="icon-btn" title="Stock in / out" onClick={() => setAdjust(p)}><ArrowLeftRight size={15} /></button>}
                         <button className="icon-btn" title="Edit" onClick={() => nav(`/admin/products/${p.id}`)}><Pencil size={15} /></button>
-                        <button className="icon-btn" title="Duplicate" onClick={() => duplicate(p)}><Copy size={15} /></button>
-                        <button className="icon-btn danger" title="Delete" onClick={() => setConfirmDel([p.id])}><Trash2 size={15} /></button>
+                        {canEdit && <button className="icon-btn" title="Duplicate" onClick={() => duplicate(p)}><Copy size={15} /></button>}
+                        {canDel && <button className="icon-btn danger" title="Delete" onClick={() => setConfirmDel([p.id])}><Trash2 size={15} /></button>}
                       </td>
                     </tr>
                   );
@@ -213,6 +224,7 @@ export default function Products() {
       </div>
 
       <StockModal product={adjust} onClose={() => setAdjust(null)} />
+      <ShareModal preset={share} onClose={() => setShare(null)} />
 
       <Modal open={!!confirmDel} onClose={() => setConfirmDel(null)} title="Delete items?" width={420}
         footer={<><button className="btn" onClick={() => setConfirmDel(null)}>Cancel</button>

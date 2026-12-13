@@ -1,9 +1,10 @@
-import type { Brand, Category, DB, Enquiry, Product, StockMovement, Activity } from './types';
+import type { Brand, Category, DB, Enquiry, Product, StockMovement, Activity, FieldDef, Subcategory, StaffUser, Customer, Share, Guide } from './types';
 
 const now = Date.now();
 const daysAgo = (d: number, h = 0) => new Date(now - d * 86400000 - h * 3600000).toISOString();
 
-export const seedCategories: Category[] = [
+type RawCat = Omit<Category, 'fields' | 'subcategories'> & { subcategories: Omit<Subcategory, 'fields'>[] };
+const rawCategories: RawCat[] = [
   {
     id: 'cat-ac', name: 'Air Conditioner', prefix: 'AC', color: '#2563eb', active: true, createdAt: daysAgo(120),
     description: 'Split & window AC spares',
@@ -71,10 +72,38 @@ export const seedCategories: Category[] = [
   },
 ];
 
+
+// ---- specification fields (admin can change these in Categories) ----
+const f = (key: string, label: string, opts: Partial<FieldDef> = {}): FieldDef => ({ key, label, type: 'text', showOnCard: false, ...opts });
+const base = (rating = 'Capacity / rating'): FieldDef[] => [
+  f('rating', rating, { showOnCard: true }),
+  f('size', 'Dimensions / size', { showOnCard: true }),
+  f('weight', 'Weight / net content'),
+  f('colour', 'Colour'),
+  f('suitable', 'Suitable for / compatibility', { type: 'textarea' }),
+  f('pack', 'Pack / unit'),
+];
+const subFields: Record<string, FieldDef[]> = {
+  Capacitors: [f('terminals', 'Terminals'), f('tolerance', 'Tolerance', { type: 'select', options: ['±3%', '±5%', '±10%'] }), f('mounting', 'Mounting')],
+  Motors: [f('rpm', 'Speed', { type: 'number', unit: 'RPM' }), f('shaft', 'Shaft diameter'), f('rotation', 'Rotation', { type: 'select', options: ['CW', 'CCW', 'Either'] })],
+  'Drain pumps': [f('rpm', 'Speed', { type: 'number', unit: 'RPM' }), f('shaft', 'Shaft'), f('rotation', 'Rotation', { type: 'select', options: ['CW', 'CCW', 'Either'] })],
+  'PCB & Sensors': [f('connectors', 'Connectors'), f('firmware', 'Firmware / version')],
+  Compressors: [f('refrigerant', 'Refrigerant', { type: 'select', options: ['R134a', 'R600a', 'R32', 'R410A', 'R22'] }), f('application', 'Application', { type: 'select', options: ['LBP', 'MBP', 'HBP'] }), f('voltage', 'Voltage')],
+  R32: [f('purity', 'Purity'), f('valve', 'Valve type')],
+  R410A: [f('purity', 'Purity'), f('valve', 'Valve type')],
+  R134a: [f('purity', 'Purity'), f('valve', 'Valve type')],
+};
+export const seedCategories: Category[] = rawCategories.map((c) => ({
+  ...c,
+  fields: base(c.id === 'cat-gas' ? 'Net content' : c.id === 'cat-cu' ? 'Size (OD)' : 'Capacity / rating'),
+  subcategories: c.subcategories.map((s) => ({ ...s, fields: subFields[s.name] ?? [] })),
+}));
+
 const brandNames = ['Universal', 'Generic', 'Samsung', 'LG', 'IFB', 'Cu-met', 'Whirlpool', 'Voltas'];
 export const seedBrands: Brand[] = brandNames.map((name, i) => ({ id: `br-${i + 1}`, name, createdAt: daysAgo(120) }));
 
-type P = Partial<Product> & Pick<Product, 'sku' | 'name' | 'categoryId' | 'subcategory' | 'brand'>;
+type Legacy = { capacity?: string; dimensions?: string; weight?: string; colour?: string; suitableFor?: string; packUnit?: string; extra?: Record<string, string> };
+type P = Partial<Product> & Legacy & Pick<Product, 'sku' | 'name' | 'categoryId' | 'subcategory' | 'brand'>;
 
 const raw: P[] = [
   { sku: 'AC-CAP-045', name: 'Dual Run Capacitor', categoryId: 'cat-ac', subcategory: 'Capacitors', brand: 'Universal', modelRef: '450 VAC', capacity: '45 + 5 µF', dimensions: '65 × 120 mm', weight: '0.28 kg', colour: 'Silver', suitableFor: 'AC capacitor 45/5', description: 'Round aluminium body; dual motor-run capacitor for split AC outdoor units.', stockQty: 64, reorderLevel: 20, location: 'A1-R2-B03', costPrice: 310, sellingPrice: 420, hsn: '8532' },
@@ -103,31 +132,38 @@ const raw: P[] = [
   { sku: 'TL-ROD-001', name: 'Brazing Rod Pack', categoryId: 'cat-tl', subcategory: 'Brazing rods', brand: 'Generic', modelRef: 'BR-2', capacity: '1 kg pack', dimensions: '2 mm × 500 mm', weight: '1 kg', colour: 'Copper', suitableFor: 'Copper–copper brazing', description: '2% silver phos-copper brazing alloy.', stockQty: 0, reorderLevel: 10, unit: 'pack', location: 'E1-R1-B02', costPrice: 980, sellingPrice: 1300, hsn: '8311' },
 ];
 
-export const seedProducts: Product[] = raw.map((p, i) => ({
-  id: `prd-${String(i + 1).padStart(3, '0')}`,
-  description: '',
-  modelRef: '',
-  capacity: '',
-  dimensions: '',
-  weight: '',
-  colour: '',
-  suitableFor: '',
-  packUnit: '1 unit / pack',
-  hsn: '',
-  stockQty: 0,
-  reorderLevel: 5,
-  unit: 'pcs',
-  location: '',
-  costPrice: null,
-  sellingPrice: null,
-  priceOnRequest: false,
-  images: [],
-  tags: [],
-  status: 'active',
-  createdAt: daysAgo(90 - i * 2),
-  updatedAt: daysAgo(Math.max(0, 30 - i), i),
-  ...p,
-}));
+const extras: Record<string, Record<string, string>> = {
+  'AC-CAP-045': { terminals: '3 terminals (C / FAN / HERM)', tolerance: '±5%', mounting: 'Strap / bracket' },
+  'MW-CAP-105': { terminals: '2 terminals + ground', tolerance: '±3%', mounting: 'Bracket' },
+  'AC-MOT-030': { rpm: '850', shaft: '8 mm', rotation: 'CCW' },
+  'WM-PMP-030': { rpm: '3000', shaft: '—', rotation: 'Either' },
+  'AC-PCB-001': { connectors: 'CN1 / CN3 / sensor 2-pin', firmware: 'Universal inverter v2' },
+  'RF-COM-134': { refrigerant: 'R134a', application: 'LBP', voltage: '220–240 V' },
+  'GAS-R32-045': { purity: '99.9%', valve: 'Dual valve (liquid/vapour)' },
+  'GAS-R410-045': { purity: '99.9%', valve: 'Dual valve (liquid/vapour)' },
+  'GAS-134-CAN': { purity: '99.9%', valve: 'Self-sealing 1/2" ACME' },
+};
+
+const longDesc = (p: P) =>
+  `${p.description ?? ''}\n\nWhy buy from Pushpak:\n• Checked and tested before dispatch\n• Same-day pickup from our Purasawalkam counter\n• Bulk pricing for technicians, resellers & wholesale buyers\n\nInstallation tip: always match the old part's model / reference before ordering. Send us a photo of the old part on WhatsApp if unsure.`;
+
+export const seedProducts: Product[] = raw.map((p, i) => {
+  const { capacity, dimensions, weight, colour, suitableFor, packUnit, extra, ...rest } = p;
+  const specs: Record<string, string> = {
+    rating: capacity ?? '', size: dimensions ?? '', weight: weight ?? '', colour: colour ?? '',
+    suitable: suitableFor ?? '', pack: packUnit ?? '1 unit / pack', ...(extra ?? {}), ...(extras[p.sku] ?? {}),
+  };
+  return {
+    id: `prd-${String(i + 1).padStart(3, '0')}`,
+    modelRef: '', hsn: '', stockQty: 0, reorderLevel: 5, unit: 'pcs', location: '',
+    costPrice: null, sellingPrice: null, priceOnRequest: false, images: [], tags: [], status: 'active',
+    createdAt: daysAgo(90 - i * 2), updatedAt: daysAgo(Math.max(0, 30 - i), i),
+    ...rest,
+    description: longDesc(p),
+    specs,
+    customSpecs: i === 0 ? [{ label: 'Warranty', value: '6 months replacement' }] : [],
+  } as Product;
+});
 
 export const seedMovements: StockMovement[] = seedProducts.flatMap((p, i) => {
   const opening = p.stockQty + (i % 3 === 0 ? 6 : 0) - (i % 4 === 0 ? 4 : 0);
@@ -159,25 +195,85 @@ export const seedActivity: Activity[] = [
   { id: 'ac-5', at: daysAgo(2, 4), user: 'Admin', action: 'Product created', detail: 'TL-ROD-001 · Brazing Rod Pack' },
 ];
 
+export const seedStaff: StaffUser[] = [
+  { id: 'st-1', name: 'Owner (Super Admin)', email: 'owner@pushpak.demo', phone: '98400 00000', role: 'super_admin', pin: '1111', active: true, lastLoginAt: null, createdAt: daysAgo(200) },
+  { id: 'st-2', name: 'Store Manager', email: 'manager@pushpak.demo', phone: '98400 00001', role: 'admin', pin: '2222', active: true, lastLoginAt: daysAgo(1), createdAt: daysAgo(150) },
+  { id: 'st-3', name: 'Ravi (Counter)', email: 'ravi@pushpak.demo', phone: '98400 00002', role: 'sub_admin', pin: '3333', active: true, lastLoginAt: daysAgo(0, 4), createdAt: daysAgo(90) },
+];
+
+export const seedCustomers: Customer[] = [
+  { id: 'cu-1', name: 'Suresh Kumar', phone: '9840012345', city: 'Chennai', type: 'Technician', accessCode: '482193', active: true, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: false, lastSeenAt: daysAgo(0, 3), views: 42, createdAt: daysAgo(40) },
+  { id: 'cu-2', name: 'Sri Balaji Electricals', phone: '9444055667', city: 'Tambaram', type: 'Reseller / Shop owner', accessCode: '715320', active: true, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: true, lastSeenAt: daysAgo(1, 5), views: 118, createdAt: daysAgo(80) },
+  { id: 'cu-3', name: 'Priya R', phone: '9003077889', city: 'Anna Nagar', type: 'Consumer', accessCode: '206648', active: true, expiresAt: daysAgo(-30), allowedCategoryIds: ['cat-wm', 'cat-rf'], canSeePrices: false, canShare: false, lastSeenAt: daysAgo(2, 2), views: 9, createdAt: daysAgo(5) },
+  { id: 'cu-4', name: 'Cool Air Services', phone: '9841022334', city: 'Porur', type: 'Wholesale buyer', accessCode: '903114', active: false, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: false, lastSeenAt: daysAgo(20), views: 64, createdAt: daysAgo(100) },
+];
+
+export const seedShares: Share[] = [
+  { id: 'sh-1', token: 'k7p2x9', recipientId: 'cu-1', scope: 'product', refIds: ['prd-001'], note: 'Capacitor you asked about', expiresAt: daysAgo(-7), revoked: false, views: 3, lastOpenedAt: daysAgo(0, 2), createdBy: 'Store Manager', createdAt: daysAgo(1) },
+  { id: 'sh-2', token: 'm4q8w1', recipientId: 'cu-2', scope: 'category', refIds: ['cat-cu'], note: 'Full copper range for your monthly order', expiresAt: null, revoked: false, views: 7, lastOpenedAt: daysAgo(1), createdBy: 'Owner (Super Admin)', createdAt: daysAgo(3) },
+  { id: 'sh-3', token: 'z3n6v5', recipientId: 'cu-3', scope: 'selection', refIds: ['prd-009', 'prd-010'], note: 'Both suspension rod options', expiresAt: daysAgo(-3), revoked: false, views: 1, lastOpenedAt: daysAgo(2), createdBy: 'Ravi (Counter)', createdAt: daysAgo(2) },
+];
+
+export const seedGuides: Guide[] = [
+  {
+    id: 'gd-1', title: 'How to choose the right AC capacitor', categoryId: 'cat-ac', status: 'published', updatedAt: daysAgo(4),
+    summary: 'Match µF, voltage and terminals in 3 quick checks — avoid a burnt compressor.',
+    productIds: ['prd-001', 'prd-002'],
+    sections: [
+      { id: 's1', heading: '1. Read the old capacitor label', body: 'Note the two values printed like "45 + 5 µF". The bigger number is for the compressor (HERM), the smaller for the fan.' },
+      { id: 's2', heading: '2. Voltage must be equal or higher', body: 'Use 440/450 VAC rated capacitors for Indian supply. Never fit a lower voltage rating.' },
+      { id: 's3', heading: '3. Check terminals & size', body: 'Dual capacitors have 3 terminals: C (common), FAN and HERM. Make sure the body fits the bracket in your outdoor unit.' },
+      { id: 's4', heading: 'When to call us', body: 'If the label is burnt or unreadable, send a photo of the outdoor unit nameplate on WhatsApp — we will tell you the correct part.' },
+    ],
+  },
+  {
+    id: 'gd-2', title: 'Washing machine shaking? Suspension rod buying guide', categoryId: 'cat-wm', status: 'published', updatedAt: daysAgo(8),
+    summary: 'Pick the correct rod length and load class for top-load washers.',
+    productIds: ['prd-009', 'prd-010'],
+    sections: [
+      { id: 's1', heading: 'Measure the rod length', body: 'Measure the old rod from hook to bottom cup. Common lengths are 215 mm (6.5–7 kg) and 235 mm (8–9 kg).' },
+      { id: 's2', heading: 'Always replace all four', body: 'Replacing only one rod leaves the drum unbalanced. Our sets come with 4 rods.' },
+    ],
+  },
+  {
+    id: 'gd-3', title: 'Refrigerant gas: R32 vs R410A vs R134a', categoryId: 'cat-gas', status: 'draft', updatedAt: daysAgo(1),
+    summary: 'Which gas goes in which appliance, and what never to mix.',
+    productIds: ['prd-020', 'prd-021', 'prd-022'],
+    sections: [{ id: 's1', heading: 'Never mix refrigerants', body: 'Always recover and vacuum the system before charging a different gas.' }],
+  },
+];
+
 export function buildSeed(): DB {
   return {
-    version: 1,
+    version: 2,
     categories: structuredClone(seedCategories),
     brands: structuredClone(seedBrands),
     products: structuredClone(seedProducts),
     movements: structuredClone(seedMovements),
     enquiries: structuredClone(seedEnquiries),
+    staff: structuredClone(seedStaff),
+    customers: structuredClone(seedCustomers),
+    shares: structuredClone(seedShares),
+    guides: structuredClone(seedGuides),
     activity: structuredClone(seedActivity),
     settings: {
       companyName: 'Pushpak Refrigeration Centre',
       tagline: 'The right part. Every time.',
-      address: 'Purasawalkam, Chennai',
+      about: 'Appliance & HVAC spare parts since 2001 — serving consumers, technicians, resellers and wholesale buyers across Chennai.',
+      address: 'Purasawalkam, Chennai, Tamil Nadu 600007',
+      mapQuery: 'Purasawalkam, Chennai',
+      hours: 'Mon–Sat 9:30 AM – 8:30 PM · Sunday closed',
       phone: '+91 98400 00000',
       whatsapp: '919840000000',
       email: 'sales@pushpak.example',
       gstin: '33ABCDE1234F1Z5',
-      showPricesInCatalogue: false,
+      facebook: 'https://facebook.com/',
+      instagram: 'https://instagram.com/',
+      youtube: 'https://youtube.com/',
+      showPricesInCatalogue: true,
       showStockInCatalogue: true,
+      requireCatalogueLogin: true,
+      protectContent: true,
     },
   };
 }

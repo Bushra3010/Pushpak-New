@@ -15,10 +15,19 @@ npm run build      # static build in dist/ (can be hosted anywhere)
 | URL | What |
 | --- | --- |
 | `/#/` | Portal page → choose Admin or Catalogue |
-| `/#/admin` | Admin ERP (demo login, any credentials) — Dashboard, Item Master, New/Edit item with photos, Categories & sub-categories, Brands, Stock Ledger (in/out/count), Enquiries inbox, Settings |
+| `/#/admin` | Admin ERP (demo staff logins shown on sign-in page) — Dashboard, Item Master, New/Edit item with photos, Categories & sub-categories, Brands, Stock Ledger (in/out/count), Enquiries inbox, Settings |
 | `/#/catalogue` | Catalogue view — category browse, search, filters, stock availability, photo gallery, full specs, enquiry list → enquiry appears in Admin |
 
 Settings → *Reset demo data* restores the original sample data.
+
+## v2 features (client feedback)
+
+- **Roles:** Super Admin / Admin / Sub Admin (demo logins on the staff sign-in page). Permissions in `src/data/store.ts` → `ROLE_PERMS`.
+- **Dynamic spec fields:** Categories & Fields → common fields per category + extra fields per part type; plus one-off extra fields per item.
+- **Private access:** website opens only for approved customers (mobile + 6-digit access code) — Customer Access page.
+- **Private sharing:** share a single item, a single photo, a category, a brand or a hand-picked selection; each link opens only for its recipient, can expire and be revoked.
+- **Protection (best effort):** watermark with viewer name + mobile on photos, no right-click / save / copy / print, blur on screenshot keys or when the tab is hidden. Phone screenshots cannot be blocked by any website.
+- **Buying guides**, Instagram-style photo carousel, "more" descriptions, WhatsApp on every product, header + footer with address, map, social links.
 
 ## Moving to Supabase (after approval)
 

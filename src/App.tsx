@@ -20,12 +20,13 @@ import GuidesPage, { GuideDetail } from './catalog/GuidesPage';
 import SharedView from './catalog/SharedView';
 import CustomerLogin from './catalog/CustomerLogin';
 import Catalog, { CategoryPage } from './catalog/Catalog';
+import AppGate from './catalog/AppGate';
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Portal />} />
-      <Route element={<SiteLayout />}>
+      <Route element={<AppGate><SiteLayout /></AppGate>}>
         <Route path="/catalogue" element={<Catalog />} />
         <Route path="/catalogue/c/:id" element={<CategoryPage />} />
         <Route path="/guides" element={<GuidesPage />} />

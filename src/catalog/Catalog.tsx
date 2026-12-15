@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, PackageSearch, X, User, 
 import { useDB, categoryOf, stockState, searchText, useCustomer, api } from '../data/store';
 import type { Category, Product } from '../data/types';
 import { Empty } from '../components/ui';
-import { CategoryCover, categoryLabel } from '../components/ApplianceArt';
+import { CategoryCover, CategoryIcon, categoryLabel, categoryShort } from '../components/ApplianceArt';
 import type { CustomerType } from '../data/types';
 import { useSite, waLink } from './SiteLayout';
 import { ProductCard, ProductPost, visibleProducts } from './ProductPost';
@@ -26,16 +26,17 @@ function usePost(list: Product[]) {
   return [open, setOpen] as const;
 }
 
-export function CategoryTiles({ cats, counts, onPick }: { cats: Category[]; counts: Record<string, number>; onPick: (c: Category) => void }) {
+export function CategoryTiles({ cats, counts, onPick, extra }: { cats: Category[]; counts: Record<string, number>; onPick: (c: Category) => void; extra?: React.ReactNode }) {
   return (
     <div className="shop-tiles">
       {cats.map((c) => (
-        <button key={c.id} className="shop-tile" onClick={() => onPick(c)}>
-          <div className="st-img wm"><CategoryCover c={c} /></div>
-          <b>{categoryLabel(c)}</b>
+        <button key={c.id} className="shop-tile" onClick={() => onPick(c)} style={{ ['--c' as string]: c.color }}>
+          <div className="st-img"><CategoryCover c={c} /><span className="st-ic"><CategoryIcon c={c} /></span></div>
+          <b><span className="l-full">{categoryLabel(c)}</span><span className="l-short">{categoryShort(c)}</span></b>
           <span className="st-go">Explore category <ChevronRight size={16} /><em>{counts[c.id] ?? 0}</em></span>
         </button>
       ))}
+      {extra}
     </div>
   );
 }
@@ -73,6 +74,11 @@ export default function Catalog() {
         </section>
       ) : (
         <>
+          <section className="m-intro">
+            <small>Chennai · Since 2001</small>
+            <h1>Find the right spare part</h1>
+          </section>
+
           <section className="hero-card">
             <div className="hero-txt">
               <small className="eyebrow light">CHENNAI · SINCE 2001</small>
@@ -87,11 +93,16 @@ export default function Catalog() {
             <small className="eyebrow">PRODUCT RANGE</small>
             <h2>Shop by category</h2>
             <p className="muted">Choose your appliance to see only its spare parts.</p>
-            <CategoryTiles cats={cats} counts={counts} onPick={pick} />
+            <CategoryTiles cats={cats} counts={counts} onPick={pick} extra={<Link className="shop-tile m-guides" to="/guides"><span className="st-img"><span className="st-ic"><BookOpen size={24} strokeWidth={1.8} /></span></span><b>Buying guides</b></Link>} />
           </section>
 
-          <section className="panel">
-            <h2 className="h-sm">Browse as</h2>
+          <section className="panel ba-panel">
+            <div className="ba-row">
+              <h2 className="h-sm">Browse as</h2>
+              <select className="ba-select" value={buyer} onChange={(e) => setBuyer(e.target.value as CustomerType)} aria-label="Browse as">
+                {BUYERS.map((b) => <option key={b.type} value={b.type}>{b.label}</option>)}
+              </select>
+            </div>
             <div className="browse-as">
               {BUYERS.map((b) => (
                 <button key={b.type} className={`ba ${buyer === b.type ? 'on' : ''}`} onClick={() => setBuyer(b.type)}>

@@ -1,4 +1,16 @@
+import { AirVent, Refrigerator, WashingMachine, Microwave, Spool, Cylinder, Wrench, Package } from 'lucide-react';
 import type { Category } from '../data/types';
+
+const ICONS = { ac: AirVent, fridge: Refrigerator, washer: WashingMachine, microwave: Microwave, coil: Spool, cylinder: Cylinder, tools: Wrench, box: Package };
+/** Simple line icon for a category (used on the mobile view). */
+export function CategoryIcon({ c, size = 24 }: { c: Category; size?: number }) {
+  const I = ICONS[artFor(c) as keyof typeof ICONS] ?? Package;
+  return <I size={size} strokeWidth={1.8} />;
+}
+/** Short name for small screens, e.g. "AC". */
+export function categoryShort(c: Category) {
+  return /air cond/i.test(c.name) ? 'AC' : /refrigerant/i.test(c.name) ? 'Refrigerant Gas' : c.name;
+}
 
 /** Heading used on the website, e.g. "AC Spare Parts". */
 export function categoryLabel(c: Category) {

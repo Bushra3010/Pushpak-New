@@ -98,7 +98,16 @@ export default function SiteLayout() {
               <p className="f-line"><Clock size={16} />{s.hours}</p>
               <p className="f-line"><Phone size={16} /><a href={`tel:${s.phone}`}>{s.phone}</a></p>
               <p className="f-line"><Mail size={16} /><a href={`mailto:${s.email}`}>{s.email}</a></p>
-              <a className="btn wa" href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={16} />Chat on WhatsApp</a>
+              <a className="btn wa f-chat" href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={16} />Chat on WhatsApp</a>
+            </div>
+            <div className="f-cta">
+              <h5>Check availability</h5>
+              <p>Share your part ID or appliance model.</p>
+              <div className="f-cta-btns">
+                <a className="btn f-call" href={`tel:${s.phone}`}><Phone size={16} />Call</a>
+                <a className="btn wa" href={waLink(s.whatsapp, 'Hello Pushpak, please check availability for this part:')} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
+              </div>
+              <a className="f-maplink" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`} target="_blank" rel="noreferrer"><MapPin size={16} />Find us on Google Maps ↗</a>
             </div>
             <div className="f-map"><iframe title="Shop location" loading="lazy" src={mapSrc} /><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`} target="_blank" rel="noreferrer">Open in Google Maps ↗</a></div>
           </div>
@@ -115,8 +124,8 @@ export default function SiteLayout() {
         <nav className="bottom-nav">
           <NavLink to="/catalogue" end><Home size={21} /><span>Home</span></NavLink>
           <button onClick={() => { nav('/catalogue'); setTimeout(() => (document.querySelector('.s-search input') as HTMLInputElement)?.focus(), 60); }}><Search size={21} /><span>Search</span></button>
-          <button className="center" onClick={() => { setCatsOpen(true); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); }}><span className="ring"><LayoutGrid size={24} /></span><span>Categories</span></button>
-          <button onClick={() => setListOpen(true)}><ClipboardList size={21} /><span>Enquiry {count}</span></button>
+          <button className={catsOpen ? 'active' : ''} onClick={() => { setCatsOpen(true); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); }}><LayoutGrid size={21} /><span>Categories</span></button>
+          <button className={listOpen ? 'active' : ''} onClick={() => setListOpen(true)}><span className="bn-ic"><ClipboardList size={21} />{count > 0 && <em>{count}</em>}</span><span>Enquiry</span></button>
           <a href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>
         </nav>
 

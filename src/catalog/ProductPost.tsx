@@ -72,8 +72,10 @@ export function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
         {db.settings.showStockInCatalogue && <span className={`p-avail ${st}`}>{st === 'out' ? 'Out of stock' : st === 'low' ? 'Limited' : 'In stock'}</span>}
       </div>
       <div className="p-body">
-        <small className="mono muted">{p.brand} · {p.sku}</small>
+        <small className="mono muted"><span className="p-brand">{p.brand} · </span>{p.sku}</small>
         <h4>{p.name}</h4>
+        <p className="p-spec1">{[...card.slice(0, 2).map((x) => x.value), p.modelRef].filter(Boolean).slice(0, 2).join(' · ')}</p>
+        <button className="p-more" onClick={(e) => { e.stopPropagation(); onOpen(); }}>View details →</button>
         <dl>
           {p.modelRef && <><dt>Model / Ref</dt><dd>{p.modelRef}</dd></>}
           {card.flatMap((x, i) => [<dt key={`l${i}`}>{x.label}</dt>, <dd key={`v${i}`}>{x.value}</dd>])}
@@ -81,7 +83,7 @@ export function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
         <div className="p-foot" onClick={(e) => e.stopPropagation()}>
           <div className="row between"><span className="price">{priceLabel(db, p, cust)}</span><button className="link" onClick={onOpen}>View details</button></div>
           <div className="row gap">
-            <a className="btn sm wa" href={waLink(db.settings.whatsapp, waText(p, cust))} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>
+            <a className="btn sm wa" href={waLink(db.settings.whatsapp, waText(p, cust))} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={14} /><span>WhatsApp</span></a>
             <button className={`btn sm ${inList ? 'added' : 'primary'}`} onClick={() => add(p)}>{inList ? <><Check size={14} />In list ({inList})</> : <><Plus size={14} />Add to list</>}</button>
           </div>
         </div>

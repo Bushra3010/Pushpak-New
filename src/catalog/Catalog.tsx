@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, PackageSearch, X, User, Wrench, Store, Boxes, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, SlidersHorizontal, PackageSearch, X, User, Wrench, Store, Boxes, MessageCircle } from 'lucide-react';
 import { useDB, categoryOf, stockState, searchText, useCustomer, api } from '../data/store';
 import type { Category, Product } from '../data/types';
 import { Empty } from '../components/ui';
@@ -156,6 +156,9 @@ export function CategoryPage() {
   const [brand, setBrand] = useState('');
   const [avail, setAvail] = useState('');
   const [sort, setSort] = useState('sub');
+  const [showF, setShowF] = useState(false);
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 900px)').matches);
+  useEffect(() => { const m = window.matchMedia('(max-width: 900px)'); const f = () => setMobile(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   const [open, setOpen] = usePost(inCat);
   useEffect(() => { setSub(''); setBrand(''); setAvail(''); }, [id]);
 
@@ -170,13 +173,14 @@ export function CategoryPage() {
     return <div className="home"><section className="panel"><Empty icon={<PackageSearch size={40} />} title="Category not available" text="This category is not available for your account." action={<Link className="btn primary" to="/catalogue">All categories</Link>} /></section></div>;
   }
   const subs = c.subcategories.filter((sc) => inCat.some((p) => p.subcategory === sc.name));
-  const groups = sort === 'sub' && !sub ? subs.map((sc) => ({ key: sc.name, items: list.filter((p) => p.subcategory === sc.name) })).filter((g) => g.items.length) : [{ key: '', items: list }];
+  const groups = sort === 'sub' && !sub && !mobile ? subs.map((sc) => ({ key: sc.name, items: list.filter((p) => p.subcategory === sc.name) })).filter((g) => g.items.length) : [{ key: '', items: list }];
 
   return (
     <div className="home">
       <section className="cat-hero" style={{ ['--c' as string]: c.color }}>
         <div className="ch-txt">
           <button className="ch-back" onClick={() => nav('/catalogue')}><ArrowLeft size={16} />All categories</button>
+          <button className="ch-cats" onClick={() => setCatsOpen(true)}>Categories <ChevronDown size={16} /></button>
           <small className="eyebrow">SPARE PARTS CATALOGUE</small>
           <h1>{categoryLabel(c)}</h1>
           <p className="muted">{c.description} · {inCat.length} parts</p>
@@ -189,7 +193,11 @@ export function CategoryPage() {
           <button className={`chip ${!sub ? 'on' : ''}`} onClick={() => setSub('')}>All parts <em>{inCat.length}</em></button>
           {subs.map((sc) => <button key={sc.name} className={`chip ${sub === sc.name ? 'on' : ''}`} onClick={() => setSub(sc.name)}>{sc.name} <em>{inCat.filter((p) => p.subcategory === sc.name).length}</em></button>)}
         </div>
-        <div className="filters">
+        <div className="m-filterbar">
+          <span className="muted">{list.length} parts</span>
+          <button className={`btn sm ${showF ? 'on' : ''}`} onClick={() => setShowF((v) => !v)}><SlidersHorizontal size={16} />Filter</button>
+        </div>
+        <div className={`filters ${showF ? 'show' : ''}`}>
           <select value={brand} onChange={(e) => setBrand(e.target.value)}><option value="">All brands</option>{[...new Set(inCat.map((p) => p.brand))].sort().map((b) => <option key={b}>{b}</option>)}</select>
           {db.settings.showStockInCatalogue && <select value={avail} onChange={(e) => setAvail(e.target.value)}><option value="">Any availability</option><option value="in">In stock only</option></select>}
           <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="sub">By part type</option><option value="name">Name A–Z</option><option value="new">Newest</option></select>

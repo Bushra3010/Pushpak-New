@@ -1,0 +1,9 @@
+{
+  "appId": "com.pushpak.catalogue",
+  "appName": "Pushpak",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

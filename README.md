@@ -29,6 +29,17 @@ Settings → *Reset demo data* restores the original sample data.
 - **Protection (best effort):** no right-click / save / copy / print, blur on screenshot keys or when the tab is hidden. Phone screenshots cannot be blocked by any website.
 - **Buying guides**, Instagram-style photo carousel, "more" descriptions, WhatsApp on every product, header + footer with address, map, social links.
 
+## Android app (blocks screenshots)
+
+The `android/` folder is a Capacitor wrapper around the same website. The app sets Android's `FLAG_SECURE`, so screenshots and screen recordings come out black.
+
+```bash
+APP=true npm run build && npx cap sync android
+cd android && ./gradlew assembleDebug   # APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Needs Java 21 and the Android SDK. iPhone apps cannot block screenshots (iOS only allows detecting them).
+
 ## Moving to Supabase (after approval)
 
 All reads go through `useDB()` and all writes through `api.*` in `src/data/store.ts`. Screens don't touch storage directly, so the switch is confined to that file:

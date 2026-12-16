@@ -55,7 +55,7 @@ export default function SiteLayout() {
       <div className={`site ${focus ? 'focus' : ''}`}>
         <div className="strip">
           <span>{cust ? <>Welcome, <b>{cust.name}</b></> : 'Approved customers only · Private catalogue'}</span>
-          <span className="strip-r"><span className="hrs"><Clock size={13} />{s.hours.split('·')[0]}</span><a href={`tel:${s.phone}`}><Phone size={13} />{s.phone}</a></span>
+          <span className="strip-r"><span className="hrs"><Clock size={13} />{s.hours.split('·')[0]}</span><a href={`tel:${s.phone.replace(/\s/g, '')}`}><Phone size={13} />{s.phone}</a></span>
         </div>
         <header className="s-head">
           <div className="s-head-row">
@@ -98,7 +98,7 @@ export default function SiteLayout() {
               <h5>Visit our shop</h5>
               <p className="f-line"><MapPin size={16} />{s.address}</p>
               <p className="f-line"><Clock size={16} />{s.hours}</p>
-              <p className="f-line"><Phone size={16} /><a href={`tel:${s.phone}`}>{s.phone}</a></p>
+              <p className="f-line"><Phone size={16} /><a href={`tel:${s.phone.replace(/\s/g, '')}`}>{s.phone}</a></p>
               <p className="f-line"><Mail size={16} /><a href={`mailto:${s.email}`}>{s.email}</a></p>
               <a className="btn wa f-chat" href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={16} />Chat on WhatsApp</a>
             </div>
@@ -106,7 +106,7 @@ export default function SiteLayout() {
               <h5>Check availability</h5>
               <p>Share your part ID or appliance model.</p>
               <div className="f-cta-btns">
-                <a className="btn f-call" href={`tel:${s.phone}`}><Phone size={16} />Call</a>
+                <a className="btn f-call" href={`tel:${s.phone.replace(/\s/g, '')}`}><Phone size={16} />Call</a>
                 <a className="btn wa" href={waLink(s.whatsapp, 'Hello Pushpak, please check availability for this part:')} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
               </div>
               <a className="f-maplink" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`} target="_blank" rel="noreferrer"><MapPin size={16} />Find us on Google Maps ↗</a>
@@ -125,7 +125,7 @@ export default function SiteLayout() {
 
         {focus ? (
           <nav className="bottom-nav">
-            <a href={`tel:${s.phone}`}><Phone size={21} /><span>Call</span></a>
+            <a href={`tel:${s.phone.replace(/\s/g, '')}`}><Phone size={21} /><span>Call</span></a>
             <button className={listOpen ? 'active' : ''} onClick={() => setListOpen(true)}><span className="bn-ic"><ClipboardList size={21} />{count > 0 && <em>{count}</em>}</span><span>My list</span></button>
             <a href={waLink(s.whatsapp, 'Hello Pushpak, about the parts you shared with me:')} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>
           </nav>

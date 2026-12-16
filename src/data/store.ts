@@ -31,6 +31,7 @@ function migrate(d: DB): DB {
   let changed = false;
   if (!Array.isArray(d.leads)) { d.leads = structuredClone(seedLeads); changed = true; }
   if (d.settings?.whatsapp === '919840000000') { d.settings = { ...d.settings, whatsapp: '919840101130' }; changed = true; }
+  if (d.settings?.phone === '+91 98400 00000') { d.settings = { ...d.settings, phone: '+91 98401 01130' }; changed = true; }
   if (changed) localStorage.setItem(KEY, JSON.stringify(d));
   return d;
 }

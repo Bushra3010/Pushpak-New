@@ -282,7 +282,7 @@ export function buildSeed(): DB {
       address: 'Purasawalkam, Chennai, Tamil Nadu 600007',
       mapQuery: 'Purasawalkam, Chennai',
       hours: 'Mon–Sat 9:30 AM – 8:30 PM · Sunday closed',
-      phone: '+91 98400 00000',
+      phone: '+91 98401 01130',
       whatsapp: '919840101130',
       email: 'sales@pushpak.example',
       gstin: '33ABCDE1234F1Z5',

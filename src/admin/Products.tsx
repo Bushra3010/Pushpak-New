@@ -155,8 +155,30 @@ export default function Products() {
 
         {rows.length === 0 ? (
           <Empty icon={<PackageSearch size={36} />} title="No items match these filters" text="Try clearing filters or add a new item." action={<Link to="/admin/products/new" className="btn primary">+ New item</Link>} />
-        ) : view === 'table' ? (
-          <div className="tbl-wrap">
+        ) : view === 'table' ? (<>
+          <div className="m-items">
+            {shown.map((p) => {
+              const c = categoryOf(db, p.categoryId);
+              return (
+                <div key={p.id} className="m-item">
+                  <Link to={`/admin/products/${p.id}`} className="m-item-main">
+                    <PartImage product={p} category={c} className="thumb" />
+                    <div className="grow">
+                      <b>{p.name}</b>
+                      <small className="mono muted">{p.sku} · {p.brand}</small>
+                      <div className="row gap"><StockBadge p={p} /><span className="m-price">{p.priceOnRequest ? 'On request' : inr(p.sellingPrice)}</span>{p.status !== 'active' && <StatusBadge value={p.status} />}</div>
+                    </div>
+                  </Link>
+                  <div className="m-item-act">
+                    {canShare && <button className="btn sm" onClick={() => setShare({ scope: 'product', refIds: [p.id], label: `${p.name} (${p.sku})` })}><Share2 size={14} />Share</button>}
+                    {canStock && <button className="btn sm" onClick={() => setAdjust(p)}><ArrowLeftRight size={14} />Stock</button>}
+                    <Link className="btn sm" to={`/admin/products/${p.id}`}><Pencil size={14} />Edit</Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="tbl-wrap d-only">
             <table className="tbl">
               <thead>
                 <tr>
@@ -193,7 +215,7 @@ export default function Products() {
               </tbody>
             </table>
           </div>
-        ) : (
+        </>) : (
           <div className="admin-grid">
             {shown.map((p) => {
               const c = categoryOf(db, p.categoryId);

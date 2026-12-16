@@ -6,10 +6,10 @@
  * calls — the screens do not need to change.
  */
 import { useSyncExternalStore } from 'react';
-import { buildSeed } from './seed';
+import { buildSeed, seedLeads } from './seed';
 import type {
   Activity, Category, Customer, DB, Enquiry, EnquiryItem, CustomerType, EnquiryStatus, FieldDef, Guide, MovementType,
-  Product, Role, Settings, Share, StaffUser,
+  Product, Role, Settings, Share, StaffUser, Lead, LeadNote,
 } from './types';
 
 const KEY = 'pushpak-erp-db-v2';
@@ -18,12 +18,21 @@ const listeners = new Set<() => void>();
 function load(): DB {
   try {
     const s = localStorage.getItem(KEY);
-    if (s) return JSON.parse(s) as DB;
+    if (s) return migrate(JSON.parse(s) as DB);
   } catch { /* ignore */ }
   localStorage.removeItem('pushpak-erp-db-v1');
   const db = buildSeed();
   localStorage.setItem(KEY, JSON.stringify(db));
   return db;
+}
+
+/** Bring data saved by an older version of the demo up to date. */
+function migrate(d: DB): DB {
+  let changed = false;
+  if (!Array.isArray(d.leads)) { d.leads = structuredClone(seedLeads); changed = true; }
+  if (d.settings?.whatsapp === '919840000000') { d.settings = { ...d.settings, whatsapp: '919840101130' }; changed = true; }
+  if (changed) localStorage.setItem(KEY, JSON.stringify(d));
+  return d;
 }
 
 let db: DB = load();
@@ -80,19 +89,19 @@ export function customerAccessOk(c: Customer) {
 // ---------- roles & permissions ----------
 export type Perm =
   | 'products.edit' | 'products.delete' | 'products.cost' | 'stock.post' | 'categories.manage' | 'brands.manage'
-  | 'guides.manage' | 'customers.manage' | 'shares.manage' | 'enquiries.manage' | 'staff.manage' | 'settings.manage';
+  | 'guides.manage' | 'customers.manage' | 'shares.manage' | 'enquiries.manage' | 'leads.manage' | 'staff.manage' | 'settings.manage';
 
 export const ROLE_LABEL: Record<Role, string> = { super_admin: 'Super Admin', admin: 'Admin', sub_admin: 'Sub Admin' };
 export const ROLE_PERMS: Record<Role, Perm[]> = {
-  super_admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'staff.manage', 'settings.manage'],
-  admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage'],
-  sub_admin: ['products.edit', 'stock.post', 'enquiries.manage', 'shares.manage'],
+  super_admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage', 'staff.manage', 'settings.manage'],
+  admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage'],
+  sub_admin: ['products.edit', 'stock.post', 'enquiries.manage', 'leads.manage', 'shares.manage'],
 };
 export const PERM_LABEL: Record<Perm, string> = {
   'products.edit': 'Add / edit items & photos', 'products.delete': 'Delete / archive items', 'products.cost': 'See cost price & stock value',
   'stock.post': 'Stock in / out entries', 'categories.manage': 'Categories & spec fields', 'brands.manage': 'Brands',
   'guides.manage': 'Buying guides', 'customers.manage': 'Approve catalogue customers', 'shares.manage': 'Share items with customers',
-  'enquiries.manage': 'Enquiries', 'staff.manage': 'Staff & roles', 'settings.manage': 'Website & company settings',
+  'enquiries.manage': 'Enquiries', 'leads.manage': 'Leads & follow-ups', 'staff.manage': 'Staff & roles', 'settings.manage': 'Website & company settings',
 };
 export function can(p: Perm, s = currentStaff()) { return !!s && ROLE_PERMS[s.role].includes(p); }
 
@@ -162,6 +171,21 @@ export function shareState(s: Share): 'active' | 'expired' | 'revoked' {
   return 'active';
 }
 export const shareUrl = (s: Share) => `${location.origin}${location.pathname}#/s/${s.token}`;
+
+// ---------- leads ----------
+export const isLeadOpen = (l: Lead) => l.status === 'new' || l.status === 'follow_up';
+/** Whole days since the lead came in (open leads), or how long it took to close. */
+export function leadAgeDays(l: Lead) {
+  const end = l.closedAt ? +new Date(l.closedAt) : Date.now();
+  return Math.max(0, Math.floor((end - +new Date(l.createdAt)) / 864e5));
+}
+export const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** 'overdue' | 'today' | 'later' | null for an open lead's next follow-up. */
+export function followUpState(l: Lead): 'overdue' | 'today' | 'later' | null {
+  if (!isLeadOpen(l) || !l.nextFollowUp) return null;
+  const t = todayStr();
+  return l.nextFollowUp < t ? 'overdue' : l.nextFollowUp === t ? 'today' : 'later';
+}
 
 // ---------- API (swap for Supabase later) ----------
 export const api = {
@@ -258,6 +282,30 @@ export const api = {
   async setEnquiryStatus(id: string, status: EnquiryStatus) {
     const e = db.enquiries.find((x) => x.id === id);
     commit(log({ ...db, enquiries: db.enquiries.map((x) => (x.id === id ? { ...x, status } : x)) }, 'Enquiry updated', `${e?.number} → ${status}`));
+    return delay(true);
+  },
+
+  // leads
+  async saveLead(l: Lead, note?: string) {
+    const exists = db.leads.some((x) => x.id === l.id);
+    const by = currentStaff()?.name ?? 'Admin';
+    const n = db.leads.reduce((m, x) => Math.max(m, parseInt(x.number.slice(3), 10) || 0), 0) + 1;
+    const prev = db.leads.find((x) => x.id === l.id);
+    const closing = !isLeadOpen(l) && (!prev || isLeadOpen(prev));
+    const notes: LeadNote[] = note?.trim() ? [{ id: uid('ln'), at: nowISO(), by, text: note.trim() }, ...l.notes] : l.notes;
+    const rec: Lead = {
+      ...l, notes, updatedAt: nowISO(),
+      number: exists ? l.number : `LD-${String(n).padStart(4, '0')}`,
+      createdAt: exists ? l.createdAt : nowISO(), createdBy: exists ? l.createdBy : by,
+      closedAt: isLeadOpen(l) ? null : closing ? nowISO() : l.closedAt,
+      quoteSentAt: l.quotationSent ? (l.quoteSentAt ?? nowISO()) : null,
+    };
+    commit(log({ ...db, leads: exists ? db.leads.map((x) => (x.id === l.id ? rec : x)) : [rec, ...db.leads] }, exists ? 'Lead updated' : 'Lead added', `${rec.number} · ${rec.name}`));
+    return delay(rec);
+  },
+  async deleteLead(id: string) {
+    const l = db.leads.find((x) => x.id === id);
+    commit(log({ ...db, leads: db.leads.filter((x) => x.id !== id) }, 'Lead deleted', l ? `${l.number} · ${l.name}` : id));
     return delay(true);
   },
 

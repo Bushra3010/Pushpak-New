@@ -121,6 +121,36 @@ export interface Enquiry {
   createdAt: string;
 }
 
+// ---------- leads (WhatsApp / call / walk-in follow-up tracker) ----------
+export type LeadStatus = 'new' | 'follow_up' | 'won' | 'lost';
+export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Website enquiry' | 'Reference' | 'Other';
+
+export interface LeadNote { id: string; at: string; by: string; text: string }
+
+export interface Lead {
+  id: string;
+  number: string; // LD-0001
+  name: string;
+  phone: string;
+  city: string;
+  customerType: CustomerType;
+  source: LeadSource;
+  requirement: string;
+  status: LeadStatus; // new / follow_up are "pending"; won / lost are "closed"
+  quotationSent: boolean;
+  quoteAmount: number | null;
+  quoteSentAt: string | null;
+  nextFollowUp: string | null; // YYYY-MM-DD
+  assignedTo: string; // staff name
+  lostReason: string;
+  notes: LeadNote[];
+  enquiryId?: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  createdBy: string;
+}
+
 // ---------- staff & roles ----------
 export type Role = 'super_admin' | 'admin' | 'sub_admin';
 
@@ -225,6 +255,7 @@ export interface DB {
   products: Product[];
   movements: StockMovement[];
   enquiries: Enquiry[];
+  leads: Lead[];
   staff: StaffUser[];
   customers: Customer[];
   shares: Share[];

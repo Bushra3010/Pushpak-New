@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Phone, MapPin, MessageCircle, Inbox } from 'lucide-react';
-import { useDB, api } from '../data/store';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Phone, MapPin, MessageCircle, Inbox, Target } from 'lucide-react';
+import { useDB, api, useStaff, can } from '../data/store';
+import type { Lead } from '../data/types';
+import { LeadModal, blankLead } from './Leads';
 import type { EnquiryStatus } from '../data/types';
 import { StatusBadge, StockBadge, Empty, useToast, fmtDate, timeAgo, inr } from '../components/ui';
 
@@ -13,6 +15,9 @@ export default function Enquiries() {
   const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
+  const staff = useStaff()!;
+  const navTo = useNavigate();
+  const [newLead, setNewLead] = useState<Lead | null>(null);
   const list = useMemo(() => db.enquiries.filter((e) =>
     (!st || e.status === st) && (!q || `${e.number} ${e.customerName} ${e.phone} ${e.city}`.toLowerCase().includes(q.toLowerCase()))), [db.enquiries, q, st]);
   const selId = sp.get('id') ?? list[0]?.id;
@@ -47,6 +52,15 @@ export default function Enquiries() {
                   <select value={e.status} onChange={async (ev) => { await api.setEnquiryStatus(e.id, ev.target.value as EnquiryStatus); toast(`${e.number} marked ${ev.target.value}`); }}>
                     {STATUSES.map((s) => <option key={s} value={s}>{s.replace('-', ' ')}</option>)}
                   </select>
+                  {can('leads.manage', staff) && (() => {
+                    const existing = db.leads.find((l) => l.enquiryId === e.id);
+                    return existing
+                      ? <button className="btn" onClick={() => navTo(`/admin/leads?id=${existing.id}`)}><Target size={15} />Open lead {existing.number}</button>
+                      : <button className="btn" onClick={() => setNewLead(blankLead(staff.name, {
+                          name: e.customerName, phone: e.phone, city: e.city, customerType: e.customerType, source: 'Website enquiry', enquiryId: e.id,
+                          requirement: `${e.number}: ${e.items.map((it) => `${it.name} (${it.sku}) × ${it.qty}`).join(', ')}${e.note ? ` — “${e.note}”` : ''}`,
+                        }))}><Target size={15} />Add to Leads</button>;
+                  })()}
                   <a className="btn wa" target="_blank" rel="noreferrer"
                     href={`https://wa.me/91${e.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hello ${e.customerName}, thank you for enquiry ${e.number} at ${db.settings.companyName}. `)}`}>
                     <MessageCircle size={15} />Reply on WhatsApp</a>
@@ -80,6 +94,7 @@ export default function Enquiries() {
           )}
         </div>
       </div>
+      {newLead && <LeadModal lead={newLead} onClose={() => setNewLead(null)} />}
     </div>
   );
 }

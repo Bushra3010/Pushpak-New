@@ -41,6 +41,8 @@ export default function SiteLayout() {
   useProtection(protect);
 
   const isOpenRoute = loc.pathname === '/login' || loc.pathname.startsWith('/s/');
+  // A shared link shows only what was shared: no catalogue menus, search or categories to get lost in.
+  const focus = loc.pathname.startsWith('/s/');
   if (s.requireCatalogueLogin && !cust && !isOpenRoute) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />;
 
   const add = (p: Product, qty = 1) => setLines((l) => (l.some((x) => x.productId === p.id) ? l.map((x) => (x.productId === p.id ? { ...x, qty: x.qty + qty } : x)) : [...l, { productId: p.id, qty }]));
@@ -50,7 +52,7 @@ export default function SiteLayout() {
 
   return (
     <Ctx.Provider value={{ q, setQ, lines, setLines, add, openList: () => setListOpen(true), catsOpen, setCatsOpen }}>
-      <div className="site">
+      <div className={`site ${focus ? 'focus' : ''}`}>
         <div className="strip">
           <span>{cust ? <>Welcome, <b>{cust.name}</b></> : 'Approved customers only · Private catalogue'}</span>
           <span className="strip-r"><span className="hrs"><Clock size={13} />{s.hours.split('·')[0]}</span><a href={`tel:${s.phone}`}><Phone size={13} />{s.phone}</a></span>
@@ -121,13 +123,19 @@ export default function SiteLayout() {
 
         <a className="wa-float" href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={26} /></a>
 
-        <nav className="bottom-nav">
+        {focus ? (
+          <nav className="bottom-nav">
+            <a href={`tel:${s.phone}`}><Phone size={21} /><span>Call</span></a>
+            <button className={listOpen ? 'active' : ''} onClick={() => setListOpen(true)}><span className="bn-ic"><ClipboardList size={21} />{count > 0 && <em>{count}</em>}</span><span>My list</span></button>
+            <a href={waLink(s.whatsapp, 'Hello Pushpak, about the parts you shared with me:')} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>
+          </nav>
+        ) : <nav className="bottom-nav">
           <NavLink to="/catalogue" end><Home size={21} /><span>Home</span></NavLink>
           <button onClick={() => { nav('/catalogue'); setTimeout(() => (document.querySelector('.s-search input') as HTMLInputElement)?.focus(), 60); }}><Search size={21} /><span>Search</span></button>
           <button className={catsOpen ? 'active' : ''} onClick={() => { setCatsOpen(true); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); }}><LayoutGrid size={21} /><span>Categories</span></button>
           <button className={listOpen ? 'active' : ''} onClick={() => setListOpen(true)}><span className="bn-ic"><ClipboardList size={21} />{count > 0 && <em>{count}</em>}</span><span>Enquiry</span></button>
           <a href={waLink(s.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>
-        </nav>
+        </nav>}
 
         {menu && (
           <div className="overlay right" onMouseDown={() => setMenu(false)}>

@@ -14,6 +14,7 @@ import Staff from './admin/Staff';
 import Customers from './admin/Customers';
 import Shares from './admin/Shares';
 import Guides from './admin/Guides';
+import Leads from './admin/Leads';
 import { RequirePerm } from './admin/AdminLayout';
 import SiteLayout from './catalog/SiteLayout';
 import GuidesPage, { GuideDetail } from './catalog/GuidesPage';
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="categories" element={<RequirePerm perm="categories.manage"><Categories /></RequirePerm>} />
         <Route path="brands" element={<RequirePerm perm="brands.manage"><Brands /></RequirePerm>} />
         <Route path="stock" element={<StockLedger />} />
+        <Route path="leads" element={<RequirePerm perm="leads.manage"><Leads /></RequirePerm>} />
         <Route path="enquiries" element={<RequirePerm perm="enquiries.manage"><Enquiries /></RequirePerm>} />
         <Route path="settings" element={<RequirePerm perm="settings.manage"><SettingsPage /></RequirePerm>} />
         <Route path="staff" element={<RequirePerm perm="staff.manage"><Staff /></RequirePerm>} />

@@ -1,13 +1,21 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, Boxes, AlertTriangle, PackageX, Inbox, IndianRupee, ArrowUpRight, ArrowDownRight } from 'lucide-react';
-import { useDB, stockState, categoryOf, can, useStaff } from '../data/store';
+import { Package, Boxes, AlertTriangle, PackageX, Inbox, IndianRupee, ArrowUpRight, ArrowDownRight, Target, CalendarClock, FileX2, FileCheck2, Trophy, Plus } from 'lucide-react';
+import { useDB, stockState, categoryOf, can, useStaff, followUpState } from '../data/store';
+import { leadFilters, AgeTag, FollowUpTag } from './Leads';
 import { StockBadge, StatusBadge, inr, timeAgo } from '../components/ui';
 import { PartImage } from '../components/PartImage';
 
 export default function Dashboard() {
   const db = useDB();
   const nav = useNavigate();
-  const canCost = can('products.cost', useStaff());
+  const staff = useStaff();
+  const canCost = can('products.cost', staff);
+  const lg = leadFilters(db.leads);
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const wonMonth = lg.won.filter((l) => l.closedAt && +new Date(l.closedAt) >= monthStart);
+  const lostMonth = lg.lost.filter((l) => l.closedAt && +new Date(l.closedAt) >= monthStart);
+  const rank = (l: (typeof lg.open)[number]) => ({ overdue: 0, today: 1, later: 3 } as const)[followUpState(l) ?? 'later'] ?? 2;
+  const urgent = [...lg.open].sort((a, b) => rank(a) - rank(b) || +new Date(a.createdAt) - +new Date(b.createdAt)).slice(0, 6);
   const active = db.products.filter((p) => p.status !== 'archived');
   const units = active.reduce((s, p) => s + p.stockQty, 0);
   const low = active.filter((p) => stockState(p) === 'low');
@@ -49,6 +57,28 @@ export default function Dashboard() {
           </Link>
         ))}
       </div>
+
+      {can('leads.manage', staff) && (
+        <section className="card leads-card">
+          <div className="card-head"><h3>Leads &amp; follow-ups</h3><div className="row gap"><Link to="/admin/leads?id=new" className="btn sm primary"><Plus size={14} />Add lead</Link><Link to="/admin/leads" className="link tiny">All leads</Link></div></div>
+          <div className="lead-stats">
+            <Link to="/admin/leads?f=open" className="ls"><Target size={18} /><b>{lg.open.length}</b><small>Pending</small></Link>
+            <Link to="/admin/leads?f=due" className="ls warn"><CalendarClock size={18} /><b>{lg.due.length}</b><small>Follow-up due</small></Link>
+            <Link to="/admin/leads?f=noquote" className="ls amber"><FileX2 size={18} /><b>{lg.noquote.length}</b><small>Quote not sent</small></Link>
+            <Link to="/admin/leads?f=quoted" className="ls blue"><FileCheck2 size={18} /><b>{lg.quoted.length}</b><small>Quote sent</small></Link>
+            <Link to="/admin/leads?f=won" className="ls green"><Trophy size={18} /><b>{wonMonth.length}<span className="muted"> / {lostMonth.length}</span></b><small>Won / lost this month</small></Link>
+          </div>
+          <div className="list">
+            {urgent.map((l) => (
+              <Link to={`/admin/leads?id=${l.id}`} key={l.id} className="list-row lead-mini">
+                <div className="grow"><b>{l.name}</b><small className="muted">{l.requirement}</small>
+                  <div className="lr-tags"><AgeTag l={l} /><FollowUpTag l={l} />{l.quotationSent ? <span className="lt q-yes"><FileCheck2 size={13} />Quote sent</span> : <span className="lt q-no"><FileX2 size={13} />Quote not sent</span>}</div></div>
+              </Link>
+            ))}
+            {urgent.length === 0 && <p className="muted pad">No pending leads. 🎉</p>}
+          </div>
+        </section>
+      )}
 
       <div className="grid-2">
         <section className="card">

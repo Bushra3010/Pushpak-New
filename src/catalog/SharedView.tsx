@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Lock, Ban, Clock, Gift } from 'lucide-react';
+import { Lock, Ban, Clock, Gift, MessageCircle, ClipboardList } from 'lucide-react';
 import { useDB, useCustomer, shareState, shareProducts, api, categoryOf } from '../data/store';
 import type { Product } from '../data/types';
 import { fmtDate } from '../components/ui';
@@ -31,11 +31,11 @@ export default function SharedView() {
         <small className="eyebrow"><Gift size={13} /> SHARED PRIVATELY WITH {cust.name.toUpperCase()}</small>
         <h2>{title}</h2>
         {share.note && <p className="note">“{share.note}” — {share.createdBy}</p>}
+        <div className="how-order"><span><MessageCircle size={15} />Tap <b>WhatsApp</b> on a part to order it</span><span><ClipboardList size={15} />or add parts to your list and send them together</span></div>
         <p className="muted tiny">Shared {fmtDate(share.createdAt)}{share.expiresAt ? ` · valid till ${fmtDate(share.expiresAt, true)}` : ''}. This link works only for you.</p>
       </section>
       <section className="panel">
         <div className="p-grid">{items.map((p) => <ProductCard key={p.id} p={p} onOpen={() => setOpen(p)} />)}</div>
-        <Link to="/catalogue" className="btn outline" style={{ marginTop: 16 }}>Browse full catalogue</Link>
       </section>
       {open && <ProductPost p={open} onClose={() => setOpen(null)} onlyPhotoId={share.scope === 'photo' ? share.photoId : undefined} />}
     </div>

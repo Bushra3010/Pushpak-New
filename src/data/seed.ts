@@ -1,4 +1,4 @@
-import type { Brand, Category, DB, Enquiry, Product, StockMovement, Activity, FieldDef, Subcategory, StaffUser, Customer, Share, Guide } from './types';
+import type { Brand, Category, DB, Enquiry, Product, StockMovement, Activity, FieldDef, Subcategory, StaffUser, Customer, Share, Guide, Lead } from './types';
 
 const now = Date.now();
 const daysAgo = (d: number, h = 0) => new Date(now - d * 86400000 - h * 3600000).toISOString();
@@ -187,6 +187,24 @@ export const seedEnquiries: Enquiry[] = [
     items: [{ productId: 'prd-020', sku: 'GAS-R32-045', name: 'R32 Refrigerant Cylinder', qty: 2 }, { productId: 'prd-017', sku: 'CU-COIL-014', name: 'Soft Copper Coil', qty: 10 }] },
 ];
 
+const dayStr = (offset: number) => new Date(now + offset * 86400000).toISOString().slice(0, 10);
+const lead = (n: number, x: Partial<Lead> & Pick<Lead, 'name' | 'phone' | 'requirement' | 'status' | 'source'>, age: number): Lead => ({
+  id: `ld-${n}`, number: `LD-${String(n).padStart(4, '0')}`, city: 'Chennai', customerType: 'Technician', quotationSent: false, quoteAmount: null, quoteSentAt: null,
+  nextFollowUp: null, assignedTo: 'Store Manager', lostReason: '', notes: [], createdAt: daysAgo(age, 2), updatedAt: daysAgo(Math.max(0, age - 1)), closedAt: null, createdBy: 'Store Manager', ...x,
+});
+export const seedLeads: Lead[] = [
+  lead(1, { name: 'Murugan AC Services', phone: '9884011223', source: 'WhatsApp', requirement: 'Daikin 1.5 ton outdoor fan motor × 2 and 45 µF capacitor × 10', status: 'new', nextFollowUp: dayStr(0) }, 0),
+  lead(2, { name: 'Kavitha S', phone: '9003456712', customerType: 'Consumer', source: 'Phone call', requirement: 'Samsung double-door fridge not cooling — needs thermostat / gas refill', status: 'follow_up', nextFollowUp: dayStr(-2),
+    notes: [{ id: 'ln-1', at: daysAgo(3), by: 'Ravi (Counter)', text: 'Asked for model number photo on WhatsApp.' }] }, 4),
+  lead(3, { name: 'Sri Lakshmi Traders', phone: '9445098765', city: 'Ambattur', customerType: 'Reseller / Shop owner', source: 'WhatsApp', requirement: 'Monthly order: copper elbows ×200, insulation ×50, brazing rods ×10', status: 'follow_up',
+    quotationSent: true, quoteAmount: 18450, quoteSentAt: daysAgo(2), nextFollowUp: dayStr(1), notes: [{ id: 'ln-2', at: daysAgo(2), by: 'Store Manager', text: 'Quotation sent on WhatsApp. Waiting for confirmation.' }] }, 6),
+  lead(4, { name: 'Rahim Electricals', phone: '9840556677', city: 'Perambur', source: 'Walk-in', requirement: 'LG washing machine drain pump × 3', status: 'new' }, 9),
+  lead(5, { name: 'Cool Point Services', phone: '9789012345', city: 'Porur', customerType: 'Wholesale buyer', source: 'Reference', requirement: 'R32 gas cylinders × 5', status: 'won',
+    quotationSent: true, quoteAmount: 27500, quoteSentAt: daysAgo(8), closedAt: daysAgo(5) }, 11),
+  lead(6, { name: 'Anand K', phone: '9962112233', customerType: 'Consumer', source: 'WhatsApp', requirement: 'Microwave magnetron (IFB 25 L)', status: 'lost', lostReason: 'Bought elsewhere — price', closedAt: daysAgo(3),
+    quotationSent: true, quoteAmount: 2350, quoteSentAt: daysAgo(6) }, 8),
+];
+
 export const seedActivity: Activity[] = [
   { id: 'ac-1', at: daysAgo(0, 3), user: 'Catalogue', action: 'Enquiry received', detail: 'ENQ-0001 from Suresh Kumar (2 items)' },
   { id: 'ac-2', at: daysAgo(0, 6), user: 'Admin', action: 'Stock updated', detail: 'AC-PCB-001 adjusted to 4 pcs' },
@@ -251,6 +269,7 @@ export function buildSeed(): DB {
     products: structuredClone(seedProducts),
     movements: structuredClone(seedMovements),
     enquiries: structuredClone(seedEnquiries),
+    leads: structuredClone(seedLeads),
     staff: structuredClone(seedStaff),
     customers: structuredClone(seedCustomers),
     shares: structuredClone(seedShares),
@@ -264,7 +283,7 @@ export function buildSeed(): DB {
       mapQuery: 'Purasawalkam, Chennai',
       hours: 'Mon–Sat 9:30 AM – 8:30 PM · Sunday closed',
       phone: '+91 98400 00000',
-      whatsapp: '919840000000',
+      whatsapp: '919840101130',
       email: 'sales@pushpak.example',
       gstin: '33ABCDE1234F1Z5',
       facebook: 'https://facebook.com/',

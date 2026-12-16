@@ -48,3 +48,13 @@ All reads go through `useDB()` and all writes through `api.*` in `src/data/store
 - Photos: replace `compressImage()` data URLs with uploads to a Supabase Storage bucket; store the public URL in `product_images.src`.
 - Auth: replace the demo `signIn()` in `src/admin/AdminLayout.tsx` with Supabase Auth; protect writes with RLS (catalogue = read-only on `status = 'active'`, enquiries = insert-only for anon).
 - Stock: move `adjustStock` into a Postgres function so the balance and the ledger row are written in one transaction.
+
+## Leads & follow-ups
+
+Admin → **Leads** keeps every WhatsApp, phone-call and walk-in enquiry in one list:
+
+- Add a lead in seconds (paste the WhatsApp message as the requirement).
+- Each lead shows how many days it has been pending, its next follow-up date (overdue / today), and whether a quotation was sent.
+- Close a lead as **Won** or **Lost** (with the reason); add follow-up notes as you go.
+- The dashboard shows Pending, Follow-up due, Quote not sent, Quote sent, and Won/Lost this month.
+- Website enquiries can be moved into Leads with **Add to Leads**.

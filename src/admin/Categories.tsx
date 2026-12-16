@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Trash2, FolderTree, ArrowUp, ArrowDown, ListPlus } from 'lucide-react';
-import { useDB, api, stockState, uid } from '../data/store';
+import { Plus, Pencil, Trash2, FolderTree, ArrowUp, ArrowDown, ListPlus, Share2 } from 'lucide-react';
+import { useDB, api, stockState, uid, can, useStaff } from '../data/store';
+import { ShareModal, type SharePreset } from './ShareModal';
 import type { Category, FieldDef, FieldType, ShapeKind, Subcategory } from '../data/types';
 import { Modal, useToast, compressImage } from '../components/ui';
 import { CategoryCover } from '../components/ApplianceArt';
@@ -16,6 +17,8 @@ export default function Categories() {
   const toast = useToast();
   const [edit, setEdit] = useState<Category | null>(null);
   const [del, setDel] = useState<Category | null>(null);
+  const [share, setShare] = useState<SharePreset | null>(null);
+  const canShare = can('shares.manage', useStaff());
 
   const newCat = (): Category => ({ id: uid('cat'), name: '', prefix: '', color: COLORS[db.categories.length % COLORS.length], description: '', fields: [], subcategories: [], active: true, createdAt: new Date().toISOString() });
 
@@ -51,6 +54,7 @@ export default function Categories() {
                 })}
               </div>
               <div className="row gap end">
+                {canShare && <button className="btn sm primary" disabled={!ps.length} onClick={() => setShare({ scope: 'category', refIds: [c.id], label: `All ${c.name} items` })}><Share2 size={14} />Share</button>}
                 <button className="btn sm" onClick={() => nav(`/admin/products?cat=${c.id}`)}>View items</button>
                 <button className="btn sm" onClick={() => setEdit(structuredClone(c))}><Pencil size={14} />Edit &amp; fields</button>
                 <button className="icon-btn danger" title="Delete" onClick={() => setDel(c)}><Trash2 size={15} /></button>
@@ -76,6 +80,7 @@ export default function Categories() {
           ? <p>“{del.name}” still has <b>{db.products.filter((p) => p.categoryId === del.id).length}</b> items. Move or delete them first, or mark the category inactive.</p>
           : <p>Delete “{del?.name}”? This cannot be undone.</p>}
       </Modal>
+      <ShareModal preset={share} onClose={() => setShare(null)} />
     </div>
   );
 }

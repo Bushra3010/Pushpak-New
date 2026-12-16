@@ -1,10 +1,10 @@
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard, Package, FolderTree, Tags, ArrowLeftRight, Inbox, Settings, LogOut, Store, Search, Bell, Menu, ChevronRight, Plus,
-  Users, Share2, BookOpen, ShieldCheck, Lock,
+  Users, Share2, BookOpen, ShieldCheck, Lock, Target, X, MoreHorizontal,
 } from 'lucide-react';
-import { useDB, stockState, useStaff, api, can, ROLE_LABEL, type Perm } from '../data/store';
+import { useDB, stockState, useStaff, api, can, ROLE_LABEL, followUpState, isLeadOpen, type Perm } from '../data/store';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation();
@@ -26,7 +26,7 @@ export function RequirePerm({ perm, children }: { perm: Perm; children: ReactNod
 }
 
 const titles: Record<string, string> = {
-  '': 'Dashboard', products: 'Item Master', categories: 'Categories & Fields', brands: 'Brands', stock: 'Stock Ledger', enquiries: 'Enquiries',
+  '': 'Dashboard', products: 'Item Master', categories: 'Categories & Fields', brands: 'Brands', stock: 'Stock Ledger', enquiries: 'Enquiries', leads: 'Leads',
   settings: 'Website Settings', customers: 'Customer Access', shares: 'Shared Links', guides: 'Buying Guides', staff: 'Staff & Roles',
 };
 
@@ -36,6 +36,10 @@ export default function AdminLayout() {
   const nav = useNavigate();
   const loc = useLocation();
   const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => setDrawer(false), [loc.pathname, loc.search]);
+  const dueLeads = db.leads.filter((l) => { const f = followUpState(l); return f === 'overdue' || f === 'today'; }).length;
+  const openLeads = db.leads.filter(isLeadOpen).length;
   const [q, setQ] = useState('');
   const newEnq = db.enquiries.filter((e) => e.status === 'new').length;
   const alerts = db.products.filter((p) => p.status === 'active' && stockState(p) !== 'ok').length;
@@ -54,6 +58,7 @@ export default function AdminLayout() {
       { to: '/admin/stock', icon: ArrowLeftRight, label: 'Stock Ledger' },
     ] },
     { title: 'Customers', items: [
+      { to: '/admin/leads', icon: Target, label: 'Leads', count: dueLeads || openLeads, hot: dueLeads > 0, perm: 'leads.manage' },
       { to: '/admin/enquiries', icon: Inbox, label: 'Enquiries', count: newEnq, hot: newEnq > 0, perm: 'enquiries.manage' },
       { to: '/admin/customers', icon: Users, label: 'Customer Access', count: db.customers.filter((c) => c.active).length, perm: 'customers.manage' },
       { to: '/admin/shares', icon: Share2, label: 'Shared Links', perm: 'shares.manage' },
@@ -66,9 +71,11 @@ export default function AdminLayout() {
   ];
 
   return (
-    <div className={`erp ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`erp ${collapsed ? 'collapsed' : ''} ${drawer ? 'drawer-open' : ''}`}>
+      <div className="side-scrim" onClick={() => setDrawer(false)} />
       <aside className="sidebar">
-        <div className="side-brand"><span className="logo-sq">P</span><div className="side-label"><b>PUSHPAK</b><small>Inventory ERP</small></div></div>
+        <div className="side-brand"><span className="logo-sq">P</span><div className="side-label"><b>PUSHPAK</b><small>Inventory ERP</small></div>
+          <button className="icon-btn side-x" onClick={() => setDrawer(false)} aria-label="Close menu"><X size={18} /></button></div>
         {groups.map((g) => {
           const items = g.items.filter((it) => !it.perm || can(it.perm, staff));
           if (!items.length) return null;
@@ -97,17 +104,26 @@ export default function AdminLayout() {
 
       <div className="main">
         <header className="topbar">
-          <button className="icon-btn" onClick={() => setCollapsed((c) => !c)} aria-label="Toggle menu"><Menu size={18} /></button>
+          <button className="icon-btn" onClick={() => (matchMedia('(max-width: 900px)').matches ? setDrawer(true) : setCollapsed((c) => !c))} aria-label="Toggle menu"><Menu size={18} /></button>
+          <b className="m-title">{sub ? `${section} · ${sub}` : section}</b>
           <div className="crumbs"><span>Pushpak ERP</span><ChevronRight size={14} /><span className={sub ? '' : 'cur'}>{section}</span>{sub && <><ChevronRight size={14} /><span className="cur">{sub}</span></>}</div>
           <form className="top-search" onSubmit={(e) => { e.preventDefault(); nav(`/admin/products?q=${encodeURIComponent(q)}`); }}>
             <Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Part ID, name, brand…  (Enter)" />
           </form>
-          {can('products.edit', staff) && <button className="btn primary sm" onClick={() => nav('/admin/products/new')}><Plus size={15} />New item</button>}
+          {can('products.edit', staff) && <button className="btn primary sm top-new" onClick={() => nav('/admin/products/new')} aria-label="New item"><Plus size={15} /><span>New item</span></button>}
           <button className="icon-btn bell" onClick={() => nav('/admin/products?stock=alert')} title={`${alerts} stock alerts`}><Bell size={18} />{alerts > 0 && <em>{alerts}</em>}</button>
           <span className={`role-pill r-${staff.role}`}>{ROLE_LABEL[staff.role]}</span>
         </header>
         <div className="content"><Outlet /></div>
       </div>
+
+      <nav className="a-bnav">
+        <NavLink to="/admin" end><LayoutDashboard size={20} /><span>Home</span></NavLink>
+        <NavLink to="/admin/products"><Package size={20} /><span>Items</span></NavLink>
+        {can('leads.manage', staff) && <NavLink to="/admin/leads"><span className="bn-ic"><Target size={20} />{dueLeads > 0 && <em>{dueLeads}</em>}</span><span>Leads</span></NavLink>}
+        {can('shares.manage', staff) && <NavLink to="/admin/shares"><Share2 size={20} /><span>Share</span></NavLink>}
+        <button onClick={() => setDrawer(true)}><MoreHorizontal size={20} /><span>More</span></button>
+      </nav>
     </div>
   );
 }

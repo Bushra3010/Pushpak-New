@@ -222,14 +222,12 @@ export const seedStaff: StaffUser[] = [
 export const seedCustomers: Customer[] = [
   { id: 'cu-1', name: 'Suresh Kumar', phone: '9840012345', city: 'Chennai', type: 'Technician', accessCode: '482193', active: true, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: false, lastSeenAt: daysAgo(0, 3), views: 42, createdAt: daysAgo(40) },
   { id: 'cu-2', name: 'Sri Balaji Electricals', phone: '9444055667', city: 'Tambaram', type: 'Reseller / Shop owner', accessCode: '715320', active: true, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: true, lastSeenAt: daysAgo(1, 5), views: 118, createdAt: daysAgo(80) },
-  { id: 'cu-3', name: 'Priya R', phone: '9003077889', city: 'Anna Nagar', type: 'Consumer', accessCode: '206648', active: true, expiresAt: daysAgo(-30), allowedCategoryIds: ['cat-wm', 'cat-rf'], canSeePrices: false, canShare: false, lastSeenAt: daysAgo(2, 2), views: 9, createdAt: daysAgo(5) },
   { id: 'cu-4', name: 'Cool Air Services', phone: '9841022334', city: 'Porur', type: 'Wholesale buyer', accessCode: '903114', active: false, expiresAt: null, allowedCategoryIds: [], canSeePrices: true, canShare: false, lastSeenAt: daysAgo(20), views: 64, createdAt: daysAgo(100) },
 ];
 
 export const seedShares: Share[] = [
   { id: 'sh-1', token: 'k7p2x9', recipientId: 'cu-1', scope: 'product', refIds: ['prd-001'], note: 'Capacitor you asked about', expiresAt: daysAgo(-7), revoked: false, views: 3, lastOpenedAt: daysAgo(0, 2), createdBy: 'Store Manager', createdAt: daysAgo(1) },
   { id: 'sh-2', token: 'm4q8w1', recipientId: 'cu-2', scope: 'category', refIds: ['cat-cu'], note: 'Full copper range for your monthly order', expiresAt: null, revoked: false, views: 7, lastOpenedAt: daysAgo(1), createdBy: 'Owner (Super Admin)', createdAt: daysAgo(3) },
-  { id: 'sh-3', token: 'z3n6v5', recipientId: 'cu-3', scope: 'selection', refIds: ['prd-009', 'prd-010'], note: 'Both suspension rod options', expiresAt: daysAgo(-3), revoked: false, views: 1, lastOpenedAt: daysAgo(2), createdBy: 'Ravi (Counter)', createdAt: daysAgo(2) },
 ];
 
 export const seedGuides: Guide[] = [

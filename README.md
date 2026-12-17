@@ -74,3 +74,10 @@ The first time the Super Admin signs in, the app loads the demo catalogue into t
   Customers can never read cost prices or other customers. Pause a customer to block them.
 - **Leads** collect everything in one list: leads staff add (WhatsApp, calls, walk-ins), every website enquiry, and every new
   customer who signs up on the website, and the "Can't find your part? Send your requirement" form.
+
+## Deploy
+
+- **Cloudflare Pages** (main site, https://pushpak-parts-catalogue.pages.dev):
+  `CLOUDFLARE=true npm run build && npx wrangler pages deploy dist --project-name pushpak-parts-catalogue --branch main`
+  (`public/_headers` makes the APK download as a file.)
+- **GitHub Pages** (https://bushra3010.github.io/Pushpak-New/) deploys automatically on every push to `main`.

@@ -20,7 +20,7 @@ export function ShareModal({ preset, onClose }: { preset: SharePreset | null; on
   if (!preset) return null;
 
   const eligible = db.customers.filter((c) => customerAccessOk(c) && `${c.name} ${c.phone} ${c.city}`.toLowerCase().includes(q.toLowerCase()));
-  const msg = (s: Share) => `${db.settings.companyName}: ${preset.label}${note ? ` — ${note}` : ''}\n${shareUrl(s)}\n(Private link — opens only with your mobile number & access code)`;
+  const msg = (s: Share) => `${db.settings.companyName}: ${preset.label}${note ? ` — ${note}` : ''}\n${shareUrl(s)}\n(Opens with your mobile number)`;
 
   return (
     <Modal open onClose={onClose} width={560} title={done ? 'Private links ready' : 'Share privately'}
@@ -48,7 +48,7 @@ export function ShareModal({ preset, onClose }: { preset: SharePreset | null; on
         </div>
       ) : (
         <>
-          <div className="field"><span>Send to approved customers *</span>
+          <div className="field"><span>Send to customers *</span>
             <div className="search"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customer name or mobile" /></div>
           </div>
           <div className="pick-list">
@@ -58,7 +58,7 @@ export function ShareModal({ preset, onClose }: { preset: SharePreset | null; on
                 <div><b>{c.name}</b><small className="muted">{c.phone} · {c.type}</small></div>
               </label>
             ))}
-            {eligible.length === 0 && <p className="muted tiny pad">No active customers. Approve customers in Customer Access first.</p>}
+            {eligible.length === 0 && <p className="muted tiny pad">No active customers. Add customers on the Customers page first.</p>}
           </div>
           <div className="form-grid">
             <label className="field"><span>Link expires after</span><select value={exp} onChange={(e) => setExp(e.target.value)}>{EXP.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}</select></label>

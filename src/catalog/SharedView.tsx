@@ -16,8 +16,8 @@ export default function SharedView() {
   const ok = !!share && !!cust && share.recipientId === cust.id && shareState(share) === 'active';
   useEffect(() => { if (ok) api.openShare(share!.id); }, [ok]); // eslint-disable-line
 
-  if (!share) return <Notice icon={<Ban size={36} />} title="Link not found" text="This link is invalid. Please ask the shop for a new one." />;
   if (!cust) return <CustomerLogin />;
+  if (!share) return <Notice icon={<Lock size={36} />} title="This link is not for you" text="It was shared privately with another customer, or it has been removed. Ask Pushpak to share it with you." />;
   if (share.recipientId !== cust.id) return <Notice icon={<Lock size={36} />} title="This link is not for you" text="It was shared privately with another customer and cannot be forwarded. Ask Pushpak to share it with you." />;
   const st = shareState(share);
   if (st === 'revoked') return <Notice icon={<Ban size={36} />} title="Link withdrawn" text="The shop has withdrawn this link." />;

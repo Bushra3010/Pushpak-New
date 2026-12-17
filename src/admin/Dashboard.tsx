@@ -36,7 +36,7 @@ export default function Dashboard() {
   const kpis = [
     { icon: Package, label: 'Total items (SKUs)', value: active.length, sub: `${db.categories.length} categories · ${db.brands.length} brands`, tone: 'blue', to: '/admin/products' },
     { icon: Boxes, label: 'Units in stock', value: units.toLocaleString('en-IN'), sub: <><ArrowUpRight size={13} className="up" />{weekIn} in · <ArrowDownRight size={13} className="down" />{weekOut} out (7d)</>, tone: 'teal', to: '/admin/stock' },
-    ...(canCost ? [{ icon: IndianRupee, label: 'Stock value (cost)', value: inr(value), sub: 'Excludes price-on-request items', tone: 'violet', to: '/admin/products' }] : [{ icon: IndianRupee, label: 'Approved customers', value: db.customers.filter((c) => c.active).length, sub: `${db.shares.length} private links shared`, tone: 'violet', to: '/admin/shares' }]),
+    ...(canCost ? [{ icon: IndianRupee, label: 'Stock value (cost)', value: inr(value), sub: 'Excludes price-on-request items', tone: 'violet', to: '/admin/products' }] : [{ icon: IndianRupee, label: 'Customers', value: db.customers.filter((c) => c.active).length, sub: `${db.shares.length} private links shared`, tone: 'violet', to: '/admin/shares' }]),
     { icon: AlertTriangle, label: 'Low stock', value: low.length, sub: 'At or below reorder level', tone: 'amber', to: '/admin/products?stock=low' },
     { icon: PackageX, label: 'Out of stock', value: out.length, sub: 'Needs purchase', tone: 'red', to: '/admin/products?stock=out' },
     { icon: Inbox, label: 'Open enquiries', value: openEnq.length, sub: `${db.enquiries.length} total received`, tone: 'green', to: '/admin/enquiries' },

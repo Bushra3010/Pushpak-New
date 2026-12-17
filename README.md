@@ -1,6 +1,6 @@
 # Pushpak ERP — Parts Inventory & Catalogue (Demo)
 
-Demo build for client approval. **No backend** — all data lives in the browser's localStorage and is seeded with 24 sample parts.
+Spare-parts catalogue and inventory system for Pushpak Refrigeration Centre. Data is stored in Supabase (see "Database (Supabase)" below).
 
 ## Run
 
@@ -58,3 +58,18 @@ Admin → **Leads** keeps every WhatsApp, phone-call and walk-in enquiry in one 
 - Close a lead as **Won** or **Lost** (with the reason); add follow-up notes as you go.
 - The dashboard shows Pending, Follow-up due, Quote not sent, Quote sent, and Won/Lost this month.
 - Website enquiries can be moved into Leads with **Add to Leads**.
+
+## Database (Supabase)
+
+All data lives in Supabase (project `vdxesdobcoquszrssdam`). The app's public address and publishable key are in
+`src/data/supabase.ts` — they are safe in the browser because every table uses row level security.
+
+Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/seed.sql`.
+The first time the Super Admin signs in, the app loads the demo catalogue into the empty database.
+
+- **Staff** sign in with email + password (Supabase Auth). A login works only if its email is on the Staff & Roles list and active.
+  To add someone: add them on Staff & Roles, then in Supabase → Authentication → Users → Add user (same email, a password, "Auto confirm").
+- **Customers** open the catalogue with their name and mobile number — no code. A new number is added to Customers and
+  Leads automatically. Customers can never read cost prices or other customers. Pause a customer to block them.
+- **Leads** collect everything in one list: leads staff add (WhatsApp, calls, walk-ins), every website enquiry, and every new
+  customer who signs up on the website, and the "Can't find your part? Send your requirement" form.

@@ -123,7 +123,7 @@ export interface Enquiry {
 
 // ---------- leads (WhatsApp / call / walk-in follow-up tracker) ----------
 export type LeadStatus = 'new' | 'follow_up' | 'won' | 'lost';
-export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Website enquiry' | 'Reference' | 'Other';
+export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Website enquiry' | 'Website form' | 'Website sign-up' | 'Reference' | 'Other';
 
 export interface LeadNote { id: string; at: string; by: string; text: string }
 
@@ -160,7 +160,7 @@ export interface StaffUser {
   email: string;
   phone: string;
   role: Role;
-  pin: string; // demo password; Supabase Auth later
+  pin?: string; // no longer used: staff sign in with email + password (Supabase Auth)
   active: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -173,7 +173,8 @@ export interface Customer {
   phone: string;
   city: string;
   type: CustomerType;
-  accessCode: string; // 6-digit code given by the shop
+  accessCode?: string; // no longer used: customers sign in with their mobile number
+  selfSignup?: boolean; // signed up on the website themselves
   active: boolean;
   expiresAt: string | null; // access ends on this date
   allowedCategoryIds: string[]; // empty = all categories

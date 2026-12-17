@@ -914,3 +914,15 @@ html.shield .shield-msg { display: grid; place-items: center; position: fixed; i
   .pager { flex-wrap: wrap; gap: 8px; justify-content: center; }
 }
 @media (min-width: 901px) { .leads-card .lead-stats { grid-template-columns: repeat(5, 1fr); } }
+
+/* loading / offline screen */
+.boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; color: var(--ink-2); }
+.boot .logo-sq { width: 52px; height: 52px; font-size: 26px; animation: bootpulse 1.2s ease-in-out infinite; }
+@keyframes bootpulse { 50% { opacity: .55; transform: scale(.94); } }
+.new-cust { display: grid; gap: 6px; padding: 14px; border: 1px dashed var(--tint-line); border-radius: 12px; background: var(--tint); }
+.new-cust b { font-size: 16px; } .new-cust span { color: var(--ink-2); font-size: 14.5px; line-height: 1.45; } .new-cust .btn { margin-top: 4px; justify-content: center; }
+.web-leads { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+.web-leads svg { flex: none; }
+.unassigned { color: var(--amber); font-style: normal; font-weight: 600; }
+.toolbar label.check { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+@media (max-width: 900px) { .toolbar select { flex: 1; } }

@@ -6,76 +6,171 @@
  * calls — the screens do not need to change.
  */
 import { useSyncExternalStore } from 'react';
-import { buildSeed, seedLeads } from './seed';
+import { buildSeed } from './seed';
 import type {
   Activity, Category, Customer, DB, Enquiry, EnquiryItem, CustomerType, EnquiryStatus, FieldDef, Guide, MovementType,
   Product, Role, Settings, Share, StaffUser, Lead, LeadNote,
 } from './types';
 
-const KEY = 'pushpak-erp-db-v2';
+import { sb } from './supabase';
+
+/**
+ * DATA LAYER (Supabase).
+ *
+ * Screens read a snapshot through `useDB()` and write through `api`. Every write goes through `commit()`,
+ * which updates the snapshot at once and then saves only the rows that changed to Supabase.
+ *
+ * Two modes, chosen by the page:
+ *  - staff    (admin pages): signed in with Supabase Auth; loads every table (row level security allows it
+ *                            only for emails on the staff list).
+ *  - customer (website):     loads only what `catalogue_data()` returns for the customer's session token —
+ *                            no cost prices, no other customers.
+ */
 const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
 
-function load(): DB {
-  try {
-    const s = localStorage.getItem(KEY);
-    if (s) return migrate(JSON.parse(s) as DB);
-  } catch { /* ignore */ }
-  localStorage.removeItem('pushpak-erp-db-v1');
-  const db = buildSeed();
-  localStorage.setItem(KEY, JSON.stringify(db));
-  return db;
-}
+const TABLES = ['categories', 'brands', 'products', 'movements', 'enquiries', 'leads', 'staff', 'customers', 'shares', 'guides', 'activity'] as const;
+type Table = (typeof TABLES)[number];
+/** Tables whose newest rows come first in the app (others keep oldest first). */
+const NEWEST_FIRST = new Set<Table>(['products', 'movements', 'enquiries', 'leads', 'customers', 'shares', 'guides', 'activity']);
 
-/** Bring data saved by an older version of the demo up to date. */
-function migrate(d: DB): DB {
-  let changed = false;
-  if (!Array.isArray(d.leads)) { d.leads = structuredClone(seedLeads); changed = true; }
-  if (d.settings?.whatsapp === '919840000000') { d.settings = { ...d.settings, whatsapp: '919840101130' }; changed = true; }
-  if (d.settings?.phone === '+91 98400 00000') { d.settings = { ...d.settings, phone: '+91 98401 01130' }; changed = true; }
-  if (changed) localStorage.setItem(KEY, JSON.stringify(d));
-  return d;
-}
+const emptyDB = (): DB => ({ ...buildSeed(), categories: [], brands: [], products: [], movements: [], enquiries: [], leads: [], staff: [], customers: [], shares: [], guides: [], activity: [] });
+let db: DB = emptyDB();
 
-let db: DB = load();
+export type Mode = 'staff' | 'customer';
+export type Status = { mode: Mode | null; ready: boolean; error: string };
+let status: Status = { mode: null, ready: false, error: '' };
+const setStatus = (s: Partial<Status>) => { status = { ...status, ...s }; notify(); };
 
+// ---------- saving ----------
+let saving = Promise.resolve();
 function commit(next: DB) {
+  const prev = db;
   db = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(db));
-  } catch (e) {
-    alert('Browser storage is full (demo mode). Remove a few large photos or reset demo data.');
-    throw e;
-  }
-  listeners.forEach((l) => l());
+  notify();
+  if (status.mode === 'staff') saving = saving.then(() => persist(prev, next));
 }
 
-window.addEventListener('storage', (e) => {
-  if (e.key === KEY && e.newValue) {
-    db = JSON.parse(e.newValue);
-    listeners.forEach((l) => l());
+async function persist(prev: DB, next: DB) {
+  const jobs: PromiseLike<{ error: { message: string } | null }>[] = [];
+  const base = Date.now();
+  for (const t of TABLES) {
+    const a = prev[t] as { id: string }[];
+    const b = next[t] as { id: string }[];
+    if (a === b) continue;
+    const old = new Map(a.map((x) => [x.id, x]));
+    const keep = new Set(b.map((x) => x.id));
+    const fresh: object[] = [];
+    const changed: object[] = [];
+    b.forEach((x, i) => {
+      if (!old.has(x.id)) fresh.push({ id: x.id, data: x, pos: NEWEST_FIRST.has(t) ? base - i / 1000 : base + i / 1000 });
+      else if (old.get(x.id) !== x) changed.push({ id: x.id, data: x, updated_at: nowISO() });
+    });
+    const removed = a.filter((x) => !keep.has(x.id)).map((x) => x.id);
+    if (fresh.length) jobs.push(sb.from(t).upsert(fresh));
+    if (changed.length) jobs.push(sb.from(t).upsert(changed));
+    if (removed.length) jobs.push(sb.from(t).delete().in('id', removed));
   }
-});
+  if (prev.settings !== next.settings) jobs.push(sb.from('settings').upsert({ id: 1, data: next.settings, updated_at: nowISO() }));
+  const results = await Promise.all(jobs);
+  const failed = results.find((r) => r.error);
+  if (failed) {
+    alert(`Could not save to the server: ${failed.error!.message}\nYour last change was not saved. The page will reload the latest data.`);
+    await loadStaff();
+  }
+}
+
+// ---------- loading ----------
+const rowsOf = async (t: Table) => {
+  const { data, error } = await sb.from(t).select('data').order('pos', { ascending: !NEWEST_FIRST.has(t) });
+  if (error) throw error;
+  return (data ?? []).map((r) => r.data);
+};
+
+let authEmail: string | null = null;
+
+async function loadStaff() {
+  setStatus({ mode: 'staff', ready: status.mode === 'staff' && status.ready, error: '' });
+  const { data: { session } } = await sb.auth.getSession();
+  authEmail = session?.user.email ?? null;
+  if (!session) { db = emptyDB(); setStatus({ ready: true }); return; }
+  try {
+    const [lists, settings] = await Promise.all([
+      Promise.all(TABLES.map(rowsOf)),
+      sb.from('settings').select('data').eq('id', 1).maybeSingle(),
+    ]);
+    const next = { ...emptyDB() } as DB;
+    TABLES.forEach((t, i) => { (next as unknown as Record<Table, unknown[]>)[t] = lists[i]; });
+    if (settings.data?.data) next.settings = { ...next.settings, ...settings.data.data };
+    db = next;
+    setStatus({ ready: true });
+    await seedIfEmpty();
+  } catch (e) {
+    setStatus({ ready: true, error: (e as Error).message });
+  }
+}
+
+/** First sign-in of the Super Admin on an empty database: load the demo catalogue so there is something to see. */
+async function seedIfEmpty() {
+  const me = currentStaff();
+  if (me?.role !== 'super_admin' || db.categories.length || db.products.length || db.customers.length) return;
+  const seed = buildSeed();
+  commit({ ...seed, staff: db.staff, settings: db.settings });
+  await saving;
+}
+
+const TOKEN_KEY = 'pushpak-customer-token';
+const CUST_KEY = 'pushpak-customer-id';
+
+async function loadCustomer() {
+  setStatus({ mode: 'customer', ready: status.mode === 'customer' && status.ready, error: '' });
+  const { data, error } = await sb.rpc('catalogue_data', { p_token: localStorage.getItem(TOKEN_KEY) });
+  if (error) { setStatus({ ready: true, error: error.message }); return; }
+  const d = data as Partial<DB> & { customer: Customer | null };
+  if (!d.customer) { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CUST_KEY); }
+  db = {
+    ...emptyDB(),
+    settings: { ...db.settings, ...d.settings },
+    categories: d.categories ?? [], brands: d.brands ?? [], products: d.products ?? [], guides: d.guides ?? [], shares: d.shares ?? [],
+    customers: d.customer ? [{ ...d.customer, accessCode: '' }] : [],
+  };
+  setStatus({ ready: true });
+}
+
+/** Admin pages run in staff mode; everything else (website, shared links) in customer mode. */
+const modeForHash = (): Mode => (location.hash.startsWith('#/admin') ? 'staff' : 'customer');
+let loadedAt = 0;
+export function reload(mode: Mode = modeForHash()) {
+  loadedAt = Date.now();
+  return mode === 'staff' ? loadStaff() : loadCustomer();
+}
+window.addEventListener('hashchange', () => { if (modeForHash() !== status.mode) reload(); });
+// pick up changes made on other phones/computers when the user comes back to the tab
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - loadedAt > 20000) reload(); });
+sb.auth.onAuthStateChange((_e, session) => { authEmail = session?.user.email ?? null; });
+reload();
 
 export function useDB(): DB {
   return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => db);
+}
+export function useStatus(): Status {
+  return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => status);
 }
 export const getDB = () => db;
 
 export const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
 const nowISO = () => new Date().toISOString();
-const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
+const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 60));
 const code6 = () => String(Math.floor(100000 + Math.random() * 900000));
-const token = () => Math.random().toString(36).slice(2, 8);
+const token = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => (b % 36).toString(36)).join('');
 
 function log(next: DB, action: string, detail: string, user = currentStaff()?.name ?? 'Admin'): DB {
   const a: Activity = { id: uid('ac'), at: nowISO(), user, action, detail };
   return { ...next, activity: [a, ...next.activity].slice(0, 300) };
 }
 
-// ---------- sessions (demo) ----------
-const STAFF_KEY = 'pushpak-staff-session';
-const CUST_KEY = 'pushpak-customer-session';
-export const currentStaff = (): StaffUser | undefined => db.staff.find((s) => s.id === sessionStorage.getItem(STAFF_KEY) && s.active);
+// ---------- sessions ----------
+export const currentStaff = (): StaffUser | undefined => (authEmail ? db.staff.find((s) => s.email.toLowerCase() === authEmail!.toLowerCase() && s.active) : undefined);
 export const currentCustomer = (): Customer | undefined => {
   const c = db.customers.find((x) => x.id === localStorage.getItem(CUST_KEY));
   return c && customerAccessOk(c) ? c : undefined;
@@ -190,31 +285,43 @@ export function followUpState(l: Lead): 'overdue' | 'today' | 'later' | null {
 
 // ---------- API (swap for Supabase later) ----------
 export const api = {
-  // auth (demo)
-  async staffLogin(email: string, pin: string) {
-    const s = db.staff.find((x) => x.email.toLowerCase() === email.trim().toLowerCase() && x.pin === pin.trim());
-    if (!s) throw new Error('Wrong email or PIN');
-    if (!s.active) throw new Error('This staff account is disabled');
-    sessionStorage.setItem(STAFF_KEY, s.id);
-    commit(log({ ...db, staff: db.staff.map((x) => (x.id === s.id ? { ...x, lastLoginAt: nowISO() } : x)) }, 'Signed in', ROLE_LABEL[s.role], s.name));
-    return delay(s);
+  // staff sign-in (Supabase Auth)
+  async staffLogin(email: string, password: string) {
+    const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong email or password' : error.message);
+    authEmail = data.user.email ?? null;
+    await loadStaff();
+    const s = currentStaff();
+    if (!s) { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); throw new Error('This email is not on the staff list, or the account is disabled. Ask the Super Admin.'); }
+    commit(log(db, 'Signed in', ROLE_LABEL[s.role], s.name));
+    return s;
   },
-  staffLogout() { sessionStorage.removeItem(STAFF_KEY); listeners.forEach((l) => l()); },
+  async staffLogout() { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); },
 
-  async customerLogin(phone: string, accessCode: string) {
-    const digits = phone.replace(/\D/g, '').slice(-10);
-    const c = db.customers.find((x) => x.phone.replace(/\D/g, '').slice(-10) === digits && x.accessCode === accessCode.trim());
-    if (!c) throw new Error('Mobile number or access code is wrong');
-    if (!c.active) throw new Error('Your access has been paused. Please contact the shop.');
-    if (!customerAccessOk(c)) throw new Error('Your access has expired. Please contact the shop.');
-    localStorage.setItem(CUST_KEY, c.id);
-    commit(log({ ...db, customers: db.customers.map((x) => (x.id === c.id ? { ...x, lastSeenAt: nowISO() } : x)) }, 'Customer signed in', `${c.name} (${c.phone})`, 'Catalogue'));
-    return delay(c);
+  // customer sign-in with mobile number only; a new number becomes a customer (and a lead) in the database
+  async customerLogin(phone: string, name = '', type: CustomerType = 'Consumer') {
+    const { data, error } = await sb.rpc('customer_login', { p_phone: phone, p_name: name, p_type: type });
+    if (error) throw new Error(error.message);
+    const r = data as { token: string; customerId: string };
+    localStorage.setItem(TOKEN_KEY, r.token);
+    localStorage.setItem(CUST_KEY, r.customerId);
+    await loadCustomer();
+    return currentCustomer();
   },
-  customerLogout() { localStorage.removeItem(CUST_KEY); listeners.forEach((l) => l()); },
-  trackView(customerId: string) {
-    db = { ...db, customers: db.customers.map((x) => (x.id === customerId ? { ...x, views: x.views + 1, lastSeenAt: nowISO() } : x)) };
-    localStorage.setItem(KEY, JSON.stringify(db));
+  async customerLogout() {
+    const t = localStorage.getItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CUST_KEY);
+    if (t) await sb.rpc('customer_logout', { p_token: t });
+    await loadCustomer();
+  },
+  /** A visitor without access leaves their requirement; it lands in Leads. */
+  async submitLead(input: { name: string; phone: string; city: string; customerType: CustomerType; requirement: string }) {
+    const { data, error } = await sb.rpc('submit_lead', { p_input: input });
+    if (error) throw new Error(error.message);
+    return data as { number: string };
+  },
+  trackView(_customerId: string) {
+    sb.rpc('track_view', { p_token: localStorage.getItem(TOKEN_KEY) }).then(() => {});
   },
 
   // products
@@ -275,10 +382,9 @@ export const api = {
 
   // enquiries
   async createEnquiry(input: { customerName: string; phone: string; city: string; customerType: CustomerType; note: string; items: EnquiryItem[] }) {
-    const n = db.enquiries.length + 1;
-    const e: Enquiry = { id: uid('enq'), number: `ENQ-${String(n).padStart(4, '0')}`, status: 'new', createdAt: nowISO(), ...input };
-    commit(log({ ...db, enquiries: [e, ...db.enquiries] }, 'Enquiry received', `${e.number} from ${e.customerName} (${e.items.length} items)`, 'Catalogue'));
-    return delay(e);
+    const { data, error } = await sb.rpc('create_enquiry', { p_token: localStorage.getItem(TOKEN_KEY), p_input: input });
+    if (error) throw new Error(error.message);
+    return data as Enquiry;
   },
   async setEnquiryStatus(id: string, status: EnquiryStatus) {
     const e = db.enquiries.find((x) => x.id === id);
@@ -347,8 +453,7 @@ export const api = {
     return delay(true);
   },
   openShare(id: string) {
-    db = { ...db, shares: db.shares.map((s) => (s.id === id ? { ...s, views: s.views + 1, lastOpenedAt: nowISO() } : s)) };
-    localStorage.setItem(KEY, JSON.stringify(db));
+    sb.rpc('open_share', { p_token: localStorage.getItem(TOKEN_KEY), p_share_id: id }).then(() => {});
   },
 
   // guides
@@ -368,8 +473,10 @@ export const api = {
     commit(log({ ...db, settings: s }, 'Settings saved', 'Company profile & website options'));
     return delay(true);
   },
+  /** Replace all items, customers, leads… with the demo set. Staff accounts and company settings are kept. */
   async resetDemo() {
-    commit(buildSeed());
-    return delay(true);
+    commit({ ...buildSeed(), staff: db.staff, settings: db.settings });
+    await saving;
+    return true;
   },
 };

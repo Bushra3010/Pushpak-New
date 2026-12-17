@@ -141,7 +141,7 @@ export function ProductPost({ p, onClose, onOpen, onlyPhotoId }: { p: Product; o
             <button className="btn primary grow" onClick={() => { add(p, qty); toast(`${p.name} added to enquiry list`); }}><Plus size={16} />Add to list</button>
             <a className="btn wa" href={waLink(db.settings.whatsapp, waText(p, cust))} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
             {cust?.canShare && (
-              <button className="btn" title="Share with another approved customer" onClick={() => { navigator.clipboard?.writeText(`${p.name} (${p.sku})\n${productLink(p)}\nOpens only for Pushpak-approved customers.`); toast('Private link copied — opens only for approved customers'); }}><Share2 size={16} /></button>
+              <button className="btn" title="Share with another customer" onClick={() => { navigator.clipboard?.writeText(`${p.name} (${p.sku})\n${productLink(p)}\nOpens with your mobile number.`); toast('Link copied'); }}><Share2 size={16} /></button>
             )}
           </div>
         </div>

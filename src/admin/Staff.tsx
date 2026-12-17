@@ -16,12 +16,12 @@ export default function Staff() {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>Staff &amp; Roles</h1><p className="muted">Who can log in to the admin panel and what each role can do.</p></div>
-        <button className="btn primary" onClick={() => setEdit({ id: uid('st'), name: '', email: '', phone: '', role: 'sub_admin', pin: String(Math.floor(1000 + Math.random() * 9000)), active: true, lastLoginAt: null, createdAt: new Date().toISOString() })}><Plus size={15} />Add staff</button>
+        <div><h1>Staff &amp; Roles</h1><p className="muted">Who can sign in to the admin panel and what each role can do. Staff sign in with their email and password.</p></div>
+        <button className="btn primary" onClick={() => setEdit({ id: uid('st'), name: '', email: '', phone: '', role: 'sub_admin', active: true, lastLoginAt: null, createdAt: new Date().toISOString() })}><Plus size={15} />Add staff</button>
       </div>
 
       <div className="card flush">
-        <table className="tbl">
+        <div className="tbl-wrap"><table className="tbl">
           <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
           <tbody>
             {db.staff.map((s) => (
@@ -39,7 +39,7 @@ export default function Staff() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <section className="card">
@@ -60,7 +60,7 @@ export default function Staff() {
         <Modal open onClose={() => setEdit(null)} title={edit.name ? `Edit · ${edit.name}` : 'Add staff'} width={520}
           footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
             <button className="btn primary" onClick={async () => {
-              if (!edit.name.trim() || !edit.email.trim() || edit.pin.length < 4) { toast('Name, email and a 4-digit PIN are required', 'warn'); return; }
+              if (!edit.name.trim() || !/^\S+@\S+\.\S+$/.test(edit.email.trim())) { toast('Name and a valid email are required', 'warn'); return; }
               if (db.staff.some((x) => x.id !== edit.id && x.email.toLowerCase() === edit.email.toLowerCase())) { toast('Email already used', 'warn'); return; }
               const old = db.staff.find((x) => x.id === edit.id);
               if (old?.role === 'super_admin' && supers <= 1 && (edit.role !== 'super_admin' || !edit.active)) { toast('Keep at least one active Super Admin', 'warn'); return; }
@@ -71,9 +71,9 @@ export default function Staff() {
             <label className="field"><span>Email (login)</span><input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></label>
             <label className="field"><span>Phone</span><input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
             <label className="field"><span>Role</span><select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
-            <label className="field"><span>PIN (demo password)</span><input className="mono" maxLength={6} value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} /></label>
             <label className="check span2"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Account active</label>
           </div>
+          <div className="note tiny">To let this person sign in, also create their login in Supabase: <b>Authentication → Users → Add user → Create new user</b>, with the same email, a password, and “Auto confirm user” ticked. Share the password with them privately.</div>
           <p className="tiny muted">{ROLE_LABEL[edit.role]} can: {ROLE_PERMS[edit.role].map((p) => PERM_LABEL[p]).join(' · ')}</p>
         </Modal>
       )}

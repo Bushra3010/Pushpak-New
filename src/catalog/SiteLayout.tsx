@@ -54,7 +54,7 @@ export default function SiteLayout() {
     <Ctx.Provider value={{ q, setQ, lines, setLines, add, openList: () => setListOpen(true), catsOpen, setCatsOpen }}>
       <div className={`site ${focus ? 'focus' : ''}`}>
         <div className="strip">
-          <span>{cust ? <>Welcome, <b>{cust.name}</b></> : 'Approved customers only · Private catalogue'}</span>
+          <span>{cust ? <>Welcome, <b>{cust.name}</b></> : 'Genuine spare parts · Purasawalkam, Chennai'}</span>
           <span className="strip-r"><span className="hrs"><Clock size={13} />{s.hours.split('·')[0]}</span><a href={`tel:${s.phone.replace(/\s/g, '')}`}><Phone size={13} />{s.phone}</a></span>
         </div>
         <header className="s-head">

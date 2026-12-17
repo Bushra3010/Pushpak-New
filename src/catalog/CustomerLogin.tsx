@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Lock, MessageCircle, ShieldCheck, MapPin, Clock, Phone, BadgeCheck, Truck, Wrench } from 'lucide-react';
+import { Smartphone, MessageCircle, ShieldCheck, MapPin, Clock, Phone, BadgeCheck, Truck, Wrench, ClipboardList } from 'lucide-react';
 import { CategoryCover, categoryLabel } from '../components/ApplianceArt';
-import { api, useDB, customerAccessOk } from '../data/store';
+import { api, useDB } from '../data/store';
+import type { CustomerType } from '../data/types';
 import { waLink } from './SiteLayout';
+import { LeadFormModal } from './LeadForm';
 
 export default function CustomerLogin() {
   const db = useDB();
   const nav = useNavigate();
   const loc = useLocation() as { state?: { from?: string } };
   const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [type, setType] = useState<CustomerType>('Consumer');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [leadOpen, setLeadOpen] = useState(false);
   const submit = async () => {
     setBusy(true); setErr('');
-    try { await api.customerLogin(phone, code); nav(loc.state?.from ?? '/catalogue', { replace: true }); } catch (e) { setErr((e as Error).message); }
+    try { await api.customerLogin(phone, name, type); nav(loc.state?.from ?? '/catalogue', { replace: true }); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  const demo = db.customers.filter(customerAccessOk).slice(0, 3);
   return (
     <div className="c-login">
       <div className="c-login-wrap">
@@ -43,25 +46,28 @@ export default function CustomerLogin() {
         </div>
       </aside>
       <form className="panel c-login-card" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <span className="lock"><Lock size={22} /></span>
-        <small className="eyebrow">PRIVATE CATALOGUE</small>
-        <h2>Approved customers only</h2>
-        <p className="muted">Enter your mobile number and the access code shared by {db.settings.companyName}.</p>
-        <label className="field"><span>Mobile number</span><input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" /></label>
-        <label className="field"><span>Access code</span><input inputMode="numeric" className="mono" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" /></label>
+        <span className="lock"><Smartphone size={22} /></span>
+        <small className="eyebrow">PARTS CATALOGUE</small>
+        <h2>Open the catalogue</h2>
+        <p className="muted">Just your name and mobile number. No password, no code.</p>
+        <label className="field"><span>Your name</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name or shop name" /></label>
+        <label className="field"><span>Mobile number</span><input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" /></label>
+        <label className="field"><span>You are a</span><select value={type} onChange={(e) => setType(e.target.value as CustomerType)}>{(['Consumer', 'Technician', 'Reseller / Shop owner', 'Wholesale buyer'] as CustomerType[]).map((t) => <option key={t}>{t}</option>)}</select></label>
         {err && <div className="alert err">{err}</div>}
         <button className="btn primary block lg" disabled={busy}>{busy ? 'Checking…' : 'Open catalogue'}</button>
-        <a className="btn wa block" href={waLink(db.settings.whatsapp, 'Hello Pushpak, please give me access to your parts catalogue.')} target="_blank" rel="noreferrer"><MessageCircle size={16} />Request access on WhatsApp</a>
-        <ul className="c-points">
-          <li><ShieldCheck size={15} />Your code works only with your mobile number</li>
-          <li><ShieldCheck size={15} />Links shared with you open only for you</li>
-        </ul>
-        <div className="demo-users">
-          <small className="muted">Demo customers — tap to fill:</small>
-          {demo.map((c) => <button type="button" key={c.id} className="demo-user" onClick={() => { setPhone(c.phone); setCode(c.accessCode); }}><b>{c.name}</b><span>{c.phone} · code {c.accessCode}</span></button>)}
+        <a className="btn wa block" href={waLink(db.settings.whatsapp, 'Hello Pushpak, I need a spare part.')} target="_blank" rel="noreferrer"><MessageCircle size={16} />Chat with us on WhatsApp</a>
+        <div className="new-cust">
+          <b>Can't find your part?</b>
+          <span>Tell us what you need. We will call you back with price and availability.</span>
+          <button type="button" className="btn outline block" onClick={() => setLeadOpen(true)}><ClipboardList size={16} />Send your requirement</button>
         </div>
+        <ul className="c-points">
+          <li><ShieldCheck size={15} />Already a customer? Just enter the same mobile number</li>
+          <li><ShieldCheck size={15} />We use your number only to reply to your enquiries</li>
+        </ul>
       </form>
       </div>
+      <LeadFormModal open={leadOpen} onClose={() => setLeadOpen(false)} />
     </div>
   );
 }

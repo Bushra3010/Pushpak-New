@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { useStatus, reload } from './data/store';
 import Portal from './Portal';
 import AdminLayout, { RequireAuth } from './admin/AdminLayout';
 import Login from './admin/Login';
@@ -23,6 +24,9 @@ import CustomerLogin from './catalog/CustomerLogin';
 import Catalog, { CategoryPage } from './catalog/Catalog';
 
 export default function App() {
+  const st = useStatus();
+  if (!st.ready) return <div className="boot"><span className="logo-sq">P</span><p>Loading…</p></div>;
+  if (st.error) return <div className="boot"><span className="logo-sq">P</span><p>Could not reach the server.<br /><small className="muted">{st.error}</small></p><button className="btn primary" onClick={() => reload()}>Try again</button></div>;
   return (
     <Routes>
       <Route path="/" element={<Portal />} />

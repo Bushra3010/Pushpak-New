@@ -27,7 +27,7 @@ export function RequirePerm({ perm, children }: { perm: Perm; children: ReactNod
 
 const titles: Record<string, string> = {
   '': 'Dashboard', products: 'Item Master', categories: 'Categories & Fields', brands: 'Brands', stock: 'Stock Ledger', enquiries: 'Enquiries', leads: 'Leads',
-  settings: 'Website Settings', customers: 'Customer Access', shares: 'Shared Links', guides: 'Buying Guides', staff: 'Staff & Roles',
+  settings: 'Website Settings', customers: 'Customers', shares: 'Shared Links', guides: 'Buying Guides', staff: 'Staff & Roles',
 };
 
 export default function AdminLayout() {
@@ -60,7 +60,7 @@ export default function AdminLayout() {
     { title: 'Customers', items: [
       { to: '/admin/leads', icon: Target, label: 'Leads', count: dueLeads || openLeads, hot: dueLeads > 0, perm: 'leads.manage' },
       { to: '/admin/enquiries', icon: Inbox, label: 'Enquiries', count: newEnq, hot: newEnq > 0, perm: 'enquiries.manage' },
-      { to: '/admin/customers', icon: Users, label: 'Customer Access', count: db.customers.filter((c) => c.active).length, perm: 'customers.manage' },
+      { to: '/admin/customers', icon: Users, label: 'Customers', count: db.customers.filter((c) => c.active).length, perm: 'customers.manage' },
       { to: '/admin/shares', icon: Share2, label: 'Shared Links', perm: 'shares.manage' },
       { to: '/admin/guides', icon: BookOpen, label: 'Buying Guides', perm: 'guides.manage' },
     ] },

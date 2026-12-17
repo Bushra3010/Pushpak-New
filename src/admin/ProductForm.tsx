@@ -7,6 +7,7 @@ import type { FieldDef } from '../data/types';
 import type { Product, ProductImage } from '../data/types';
 import { useToast, compressImage, StockBadge, fmtDate, inr } from '../components/ui';
 import { PartImage } from '../components/PartImage';
+import { Spin360Editor } from './Spin360Editor';
 import { StockModal } from './Products';
 
 const blank = (): Product => ({
@@ -197,8 +198,15 @@ export default function ProductForm() {
             {p.images.length === 0 && <p className="tiny muted" style={{ marginBottom: 0 }}><ImagePlus size={13} style={{ verticalAlign: -2 }} /> No photos yet — a schematic placeholder will be shown in the catalogue.</p>}
           </section>
 
+          <Spin360Editor p={p} category={cat} canEdit={canEdit} onChange={async (spin) => {
+            setP((x) => ({ ...x, spin360: spin }));
+            // saved straight away for an existing item, so the photos and the item always match
+            const cur = db.products.find((x) => x.id === p.id);
+            if (cur) await api.saveProduct({ ...cur, spin360: spin });
+          }} />
+
           <section className="card">
-            <div className="card-head"><h3>4 · Inventory &amp; pricing</h3></div>
+            <div className="card-head"><h3>5 · Inventory &amp; pricing</h3></div>
             <div className="form-grid three">
               <label className="field"><span>{isNew ? 'Opening stock' : 'Current stock'}</span>
                 <input type="number" min={0} value={p.stockQty} disabled={!isNew} onChange={(e) => set('stockQty', Math.max(0, +e.target.value))} />

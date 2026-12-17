@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle, Plus, Minus, Share2, X, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Plus, Minus, Share2, X, Check, RotateCw } from 'lucide-react';
 import { useDB, categoryOf, specList, stockState, useCustomer } from '../data/store';
 import type { Customer, DB, Product } from '../data/types';
 import { PartImage } from '../components/PartImage';
+import { Spin360Modal } from '../components/Spin360';
 import { useToast, inr } from '../components/ui';
 import { useSite, waLink } from './SiteLayout';
 
@@ -22,6 +23,7 @@ export function Carousel({ p, onlyPhotoId, compact = false }: { p: Product; only
   const c = categoryOf(db, p.categoryId);
   const ref = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
+  const [spin, setSpin] = useState(false);
   const imgs = onlyPhotoId ? p.images.filter((x) => x.id === onlyPhotoId) : p.images;
   const slides = imgs.length ? imgs.map((im) => ({ key: im.id, label: im.label, idx: p.images.indexOf(im) })) : ['Front', 'Side', 'Back', 'Dimensions'].map((v) => ({ key: v, label: v, idx: -1 }));
   const go = (n: number) => { const el = ref.current; if (!el) return; const t = Math.max(0, Math.min(slides.length - 1, n)); el.scrollTo({ left: t * el.clientWidth, behavior: 'smooth' }); };
@@ -41,6 +43,9 @@ export function Carousel({ p, onlyPhotoId, compact = false }: { p: Product; only
         <div className="c-dots">{slides.map((s, j) => <i key={s.key} className={j === i ? 'on' : ''} onClick={(e) => { e.stopPropagation(); go(j); }} />)}</div>
       </>}
       {!compact && <span className="c-label">{slides[i]?.label}{!imgs.length ? ' · schematic' : ''}</span>}
+      {!compact && !onlyPhotoId && <button className="btn-360" onClick={(e) => { e.stopPropagation(); setSpin(true); }} aria-label="Open 360° view"><RotateCw size={14} />360°</button>}
+      {compact && !!p.spin360?.frames.length && <span className="tag-360"><RotateCw size={11} />360°</span>}
+      {spin && <Spin360Modal p={p} category={c} onClose={() => setSpin(false)} />}
     </div>
   );
 }

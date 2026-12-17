@@ -64,7 +64,7 @@ Admin → **Leads** keeps every WhatsApp, phone-call and walk-in enquiry in one 
 All data lives in Supabase (project `vdxesdobcoquszrssdam`). The app's public address and publishable key are in
 `src/data/supabase.ts` — they are safe in the browser because every table uses row level security.
 
-Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/seed.sql`.
+Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/spin360.sql`, `supabase/seed.sql`.
 The first time the Super Admin signs in, the app loads the demo catalogue into the empty database.
 
 - **Staff** sign in with email + password (Supabase Auth). A login works only if its email is on the Staff & Roles list and active.
@@ -74,6 +74,12 @@ The first time the Super Admin signs in, the app loads the demo catalogue into t
   Customers can never read cost prices or other customers. Pause a customer to block them.
 - **Leads** collect everything in one list: leads staff add (WhatsApp, calls, walk-ins), every website enquiry, and every new
   customer who signs up on the website, and the "Can't find your part? Send your requirement" form.
+
+## 360° view
+
+Every product has a **360°** button. Admin → item → *4 · 360° view*: record a short video of the part turning one full
+circle (or choose 24–36 photos taken around it) and the app makes 36 angles, stored in Supabase Storage (bucket `spin360`).
+Customers drag to turn the part, zoom, or let it spin. Items without 360° photos show a turnable schematic.
 
 ## Deploy
 

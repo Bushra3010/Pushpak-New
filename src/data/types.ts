@@ -48,6 +48,12 @@ export interface ProductImage {
   src: string; // data URL (dummy) -> Supabase Storage URL later
 }
 
+export interface Spin360 {
+  frames: string[]; // public image URLs (Supabase Storage), one per angle, in order
+  source: 'video' | 'photos';
+  createdAt: string;
+}
+
 export interface CustomSpec {
   label: string;
   value: string;
@@ -76,6 +82,7 @@ export interface Product {
   priceOnRequest: boolean;
   // media + meta
   images: ProductImage[];
+  spin360?: Spin360 | null; // photos taken all the way around the part, in order
   tags: string[];
   status: ProductStatus;
   createdAt: string;

@@ -20,9 +20,12 @@ export default function Customers() {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>Customers</h1><p className="muted">Anyone can open the catalogue with their name and mobile number; new numbers are added here automatically. Pause a customer to block them, or limit what they see.</p></div>
+        <div><h1>Customers</h1><p className="muted">Anyone can open the catalogue with their name and mobile number; new numbers are added here automatically. New sign-ups see <b>no prices</b> until you tap <b>Show prices</b>.</p></div>
         <button className="btn primary" onClick={() => setEdit(blank())}><Plus size={15} />Add customer</button>
       </div>
+      {db.customers.some((c) => c.active && !c.canSeePrices) && (
+        <div className="web-leads"><ShieldOff size={18} /><span><b>{db.customers.filter((c) => c.active && !c.canSeePrices).length} customer(s) waiting for price approval.</b> They can browse parts but see “Price on request”. Tap <b>Show prices</b> next to a name to approve.</span></div>
+      )}
       <div className="kpis three">
         <div className="kpi tone-green"><span className="kpi-ico"><ShieldCheck size={18} /></span><div><small>Active access</small><b>{db.customers.filter(customerAccessOk).length}</b><em>can log in now</em></div></div>
         <div className="kpi tone-red"><span className="kpi-ico"><ShieldOff size={18} /></span><div><small>Paused / expired</small><b>{db.customers.filter((c) => !customerAccessOk(c)).length}</b><em>cannot log in</em></div></div>
@@ -41,7 +44,9 @@ export default function Customers() {
                     <td><b>{c.name}</b><small className="muted">{c.city}{c.selfSignup && <> · signed up on website</>}</small></td>
                     <td>{c.phone}</td><td className="muted">{c.type}</td>
                     <td>{c.allowedCategoryIds.length ? c.allowedCategoryIds.map((id) => db.categories.find((x) => x.id === id)?.name).join(', ') : 'All categories'}</td>
-                    <td>{c.canSeePrices && <span className="badge st-active">prices</span>} {c.canShare && <span className="badge st-quoted">can share</span>}</td>
+                    <td>{c.canSeePrices ? <span className="badge st-active">prices</span>
+                      : <button className="btn sm approve-price" title="Let this customer see prices" onClick={async () => { await api.saveCustomer({ ...c, canSeePrices: true }); toast(`Prices shown to ${c.name}`); }}>Show prices</button>}
+                      {' '}{c.canShare && <span className="badge st-quoted">can share</span>}</td>
                     <td>{ok ? <span className="badge st-active">active</span> : <span className="badge stock-out">{c.active ? `expired ${fmtDate(c.expiresAt!)}` : 'paused'}</span>}</td>
                     <td className="muted">{c.lastSeenAt ? timeAgo(c.lastSeenAt) : 'Never'}</td>
                     <td className="num">{c.views}</td>

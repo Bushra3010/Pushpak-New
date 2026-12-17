@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link, Navigate } from 'react-router-dom';
 import { Lock, ShieldCheck } from 'lucide-react';
-import { api } from '../data/store';
+import { api, useStaff } from '../data/store';
 
 export default function Login() {
   const nav = useNavigate();
@@ -10,11 +10,13 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const me = useStaff();
   const submit = async () => {
     setBusy(true); setErr('');
     try { await api.staffLogin(email, password); nav(loc.state?.from ?? '/admin'); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
+  if (me && !busy) return <Navigate to={loc.state?.from ?? '/admin'} replace />;
   return (
     <div className="login">
       <div className="login-art">

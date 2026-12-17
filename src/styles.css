@@ -926,3 +926,4 @@ html.shield .shield-msg { display: grid; place-items: center; position: fixed; i
 .unassigned { color: var(--amber); font-style: normal; font-weight: 600; }
 .toolbar label.check { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
 @media (max-width: 900px) { .toolbar select { flex: 1; } }
+.approve-price { background: #fffbeb; border-color: #fcd34d; color: #92400e; white-space: nowrap; }

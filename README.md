@@ -70,6 +70,7 @@ The first time the Super Admin signs in, the app loads the demo catalogue into t
 - **Staff** sign in with email + password (Supabase Auth). A login works only if its email is on the Staff & Roles list and active.
   To add someone: add them on Staff & Roles, then in Supabase → Authentication → Users → Add user (same email, a password, "Auto confirm").
 - **Customers** open the catalogue with their name and mobile number — no code. A new number is added to Customers and
-  Leads automatically. Customers can never read cost prices or other customers. Pause a customer to block them.
+  Leads automatically, with prices hidden until the shop taps **Show prices** on the Customers page.
+  Customers can never read cost prices or other customers. Pause a customer to block them.
 - **Leads** collect everything in one list: leads staff add (WhatsApp, calls, walk-ins), every website enquiry, and every new
   customer who signs up on the website, and the "Can't find your part? Send your requirement" form.

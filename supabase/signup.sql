@@ -30,7 +30,7 @@ begin
     cid := 'cu-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);
     insert into public.customers (id, data, pos) values (cid, jsonb_build_object(
       'id', cid, 'name', nm, 'phone', digits, 'city', '', 'type', typ, 'accessCode', '', 'active', true, 'expiresAt', null,
-      'allowedCategoryIds', '[]'::jsonb, 'canSeePrices', true, 'canShare', false, 'lastSeenAt', now(), 'views', 0,
+      'allowedCategoryIds', '[]'::jsonb, 'canSeePrices', false, 'canShare', false, 'lastSeenAt', now(), 'views', 0,
       'createdAt', now(), 'selfSignup', true), extract(epoch from now()) * 1000)
     returning data into cdata;
     is_new := true;

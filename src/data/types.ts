@@ -242,6 +242,7 @@ export interface Settings {
   about: string;
   address: string;
   mapQuery: string;
+  mapUrl?: string; // the shop's own Google Maps link (Share → Copy link)
   hours: string;
   phone: string;
   whatsapp: string;

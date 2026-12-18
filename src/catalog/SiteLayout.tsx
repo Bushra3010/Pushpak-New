@@ -49,6 +49,7 @@ export default function SiteLayout() {
   const count = lines.reduce((n, l) => n + l.qty, 0);
   const search = (e: React.FormEvent) => { e.preventDefault(); if (!loc.pathname.startsWith('/catalogue')) nav('/catalogue'); };
   const mapSrc = `https://www.google.com/maps?q=${encodeURIComponent(s.mapQuery)}&output=embed`;
+  const mapLink = s.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`;
 
   return (
     <Ctx.Provider value={{ q, setQ, lines, setLines, add, openList: () => setListOpen(true), catsOpen, setCatsOpen }}>
@@ -109,9 +110,9 @@ export default function SiteLayout() {
                 <a className="btn f-call" href={`tel:${s.phone.replace(/\s/g, '')}`}><Phone size={16} />Call</a>
                 <a className="btn wa" href={waLink(s.whatsapp, 'Hello Pushpak, please check availability for this part:')} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
               </div>
-              <a className="f-maplink" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`} target="_blank" rel="noreferrer"><MapPin size={16} />Find us on Google Maps ↗</a>
+              <a className="f-maplink" href={mapLink} target="_blank" rel="noreferrer"><MapPin size={16} />Find us on Google Maps ↗</a>
             </div>
-            <div className="f-map"><iframe title="Shop location" loading="lazy" src={mapSrc} /><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.mapQuery)}`} target="_blank" rel="noreferrer">Open in Google Maps ↗</a></div>
+            <div className="f-map"><iframe title="Shop location" loading="lazy" src={mapSrc} /><a href={mapLink} target="_blank" rel="noreferrer">Open in Google Maps ↗</a></div>
           </div>
           <div className="f-bottom">
             <span>© {new Date().getFullYear()} {s.companyName} · GSTIN {s.gstin}</span>

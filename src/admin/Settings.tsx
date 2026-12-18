@@ -21,7 +21,7 @@ export default function SettingsPage() {
         <div className="form-grid">
           {f('companyName', 'Shop name')}{f('tagline', 'Tagline')}
           <label className="field span2"><span>About the shop (footer)</span><textarea rows={2} value={s.about} onChange={(e) => setS({ ...s, about: e.target.value })} /></label>
-          {f('address', 'Full address', 'span2')}{f('mapQuery', 'Google Maps location (name or address)')}{f('hours', 'Opening hours')}
+          {f('address', 'Full address', 'span2')}{f('mapQuery', 'Map shown on the website (name + address)')}{f('mapUrl', 'Google Maps link (Share → Copy link)')}{f('hours', 'Opening hours')}
           {f('phone', 'Phone')}{f('whatsapp', 'WhatsApp number (with 91)')}{f('email', 'Email')}{f('gstin', 'GSTIN')}
         </div>
         <div className="map-prev"><iframe title="map" loading="lazy" src={`https://www.google.com/maps?q=${encodeURIComponent(s.mapQuery)}&output=embed`} /></div>

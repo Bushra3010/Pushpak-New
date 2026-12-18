@@ -64,7 +64,7 @@ Admin → **Leads** keeps every WhatsApp, phone-call and walk-in enquiry in one 
 All data lives in Supabase (project `vdxesdobcoquszrssdam`). The app's public address and publishable key are in
 `src/data/supabase.ts` — they are safe in the browser because every table uses row level security.
 
-Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/spin360.sql`, `supabase/seed.sql`.
+Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/spin360.sql`, `supabase/fast_load.sql`, `supabase/seed.sql`.
 The first time the Super Admin signs in, the app loads the demo catalogue into the empty database.
 
 - **Staff** sign in with email + password (Supabase Auth). A login works only if its email is on the Staff & Roles list and active.

@@ -45,6 +45,7 @@ const setStatus = (s: Partial<Status>) => { status = { ...status, ...s }; notify
 // ---------- saving ----------
 let saving = Promise.resolve();
 function commit(next: DB) {
+  commits++;
   const prev = db;
   db = next;
   notify();
@@ -89,23 +90,67 @@ const rowsOf = async (t: Table) => {
 
 let authEmail: string | null = null;
 
+// ---------- device cache: open instantly with the last data, then refresh in the background ----------
+const STAFF_CACHE = 'pushpak-staff-cache';
+const CUST_CACHE = 'pushpak-catalogue-cache';
+const readCache = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+const writeCache = (key: string, v: unknown) => {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch { localStorage.removeItem(key); /* too big for this device: just skip the cache */ }
+};
+let cacheTimer = 0;
+const saveStaffCache = () => {
+  clearTimeout(cacheTimer);
+  cacheTimer = window.setTimeout(() => { if (status.mode === 'staff' && authEmail) writeCache(STAFF_CACHE, { email: authEmail, db }); }, 800);
+};
+listeners.add(() => { if (status.mode === 'staff' && status.ready) saveStaffCache(); });
+export const clearDeviceCache = () => { localStorage.removeItem(STAFF_CACHE); localStorage.removeItem(CUST_CACHE); };
+
+/** Everything the admin panel needs: one request (falls back to one request per table). */
+async function fetchStaffDB(): Promise<DB> {
+  const next = { ...emptyDB() } as DB;
+  const { data, error } = await sb.rpc('admin_data');
+  if (!error && data) {
+    const d = data as Record<string, unknown>;
+    TABLES.forEach((t) => { (next as unknown as Record<Table, unknown>)[t] = d[t] ?? []; });
+    if (d.settings) next.settings = { ...next.settings, ...(d.settings as object) };
+    return next;
+  }
+  const [lists, settings] = await Promise.all([
+    Promise.all(TABLES.map(rowsOf)),
+    sb.from('settings').select('data').eq('id', 1).maybeSingle(),
+  ]);
+  TABLES.forEach((t, i) => { (next as unknown as Record<Table, unknown[]>)[t] = lists[i]; });
+  if (settings.data?.data) next.settings = { ...next.settings, ...settings.data.data };
+  return next;
+}
+
+let commits = 0;
 async function loadStaff() {
-  setStatus({ mode: 'staff', ready: status.mode === 'staff' && status.ready, error: '' });
   const { data: { session } } = await sb.auth.getSession();
   authEmail = session?.user.email ?? null;
-  if (!session) { db = emptyDB(); setStatus({ ready: true }); return; }
+  if (!session) { db = emptyDB(); setStatus({ mode: 'staff', ready: true, error: '' }); return; }
+  // show the last data straight away (same person, same device), then bring it up to date
+  const cached = readCache<{ email: string; db: DB }>(STAFF_CACHE);
+  if (status.mode !== 'staff' && cached?.email === authEmail && cached.db?.staff?.length) {
+    db = cached.db;
+    setStatus({ mode: 'staff', ready: true, error: '' });
+  } else {
+    setStatus({ mode: 'staff', ready: status.mode === 'staff' && status.ready, error: '' });
+  }
   try {
-    const [lists, settings] = await Promise.all([
-      Promise.all(TABLES.map(rowsOf)),
-      sb.from('settings').select('data').eq('id', 1).maybeSingle(),
-    ]);
-    const next = { ...emptyDB() } as DB;
-    TABLES.forEach((t, i) => { (next as unknown as Record<Table, unknown[]>)[t] = lists[i]; });
-    if (settings.data?.data) next.settings = { ...next.settings, ...settings.data.data };
-    db = next;
-    setStatus({ ready: true });
+    for (let tries = 0; tries < 3; tries++) {
+      const before = commits;
+      const fresh = await fetchStaffDB();
+      await saving;
+      if (commits !== before) continue; // something was saved meanwhile: fetch again so it is included
+      db = fresh;
+      break;
+    }
+    setStatus({ mode: 'staff', ready: true, error: '' });
+    writeCache(STAFF_CACHE, { email: authEmail, db });
     await seedIfEmpty();
   } catch (e) {
+    if (db.staff.length) return; // keep showing the saved copy; it refreshes on the next visit
     setStatus({ ready: true, error: (e as Error).message });
   }
 }
@@ -123,9 +168,16 @@ const TOKEN_KEY = 'pushpak-customer-token';
 const CUST_KEY = 'pushpak-customer-id';
 
 async function loadCustomer() {
-  setStatus({ mode: 'customer', ready: status.mode === 'customer' && status.ready, error: '' });
-  const { data, error } = await sb.rpc('catalogue_data', { p_token: localStorage.getItem(TOKEN_KEY) });
-  if (error) { setStatus({ ready: true, error: error.message }); return; }
+  const tok = localStorage.getItem(TOKEN_KEY);
+  const cached = readCache<{ token: string | null; db: DB }>(CUST_CACHE);
+  if (status.mode !== 'customer' && cached && cached.token === tok && cached.db?.categories?.length) {
+    db = cached.db;
+    setStatus({ mode: 'customer', ready: true, error: '' });
+  } else {
+    setStatus({ mode: 'customer', ready: status.mode === 'customer' && status.ready, error: '' });
+  }
+  const { data, error } = await sb.rpc('catalogue_data', { p_token: tok });
+  if (error) { if (status.ready && db.categories.length) return; setStatus({ ready: true, error: error.message }); return; }
   const d = data as Partial<DB> & { customer: Customer | null };
   if (!d.customer) { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CUST_KEY); }
   db = {
@@ -134,7 +186,8 @@ async function loadCustomer() {
     categories: d.categories ?? [], brands: d.brands ?? [], products: d.products ?? [], guides: d.guides ?? [], shares: d.shares ?? [],
     customers: d.customer ? [{ ...d.customer, accessCode: '' }] : [],
   };
-  setStatus({ ready: true });
+  setStatus({ mode: 'customer', ready: true, error: '' });
+  writeCache(CUST_CACHE, { token: d.customer ? tok : null, db });
 }
 
 /** Admin pages run in staff mode; everything else (website, shared links) in customer mode. */
@@ -296,7 +349,7 @@ export const api = {
     commit(log(db, 'Signed in', ROLE_LABEL[s.role], s.name));
     return s;
   },
-  async staffLogout() { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); },
+  async staffLogout() { localStorage.removeItem(STAFF_CACHE); await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); },
 
   // customer sign-in with mobile number only; a new number becomes a customer (and a lead) in the database
   async customerLogin(phone: string, name = '', type: CustomerType = 'Consumer') {
@@ -310,7 +363,7 @@ export const api = {
   },
   async customerLogout() {
     const t = localStorage.getItem(TOKEN_KEY);
-    localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CUST_KEY);
+    localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CUST_KEY); localStorage.removeItem(CUST_CACHE);
     if (t) await sb.rpc('customer_logout', { p_token: t });
     await loadCustomer();
   },

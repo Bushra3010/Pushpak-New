@@ -29,6 +29,8 @@ import { sb } from './supabase';
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
+// used by normLead() while the saved copy is read at start-up, so it must be defined before reload() runs below
+const OLD_CATEGORY: Record<string, string> = { Consumer: 'Individual / Home Customer', 'Reseller / Shop owner': 'Dealer / Retailer', 'Wholesale buyer': 'Dealer / Retailer' };
 const TABLES = ['categories', 'brands', 'products', 'movements', 'enquiries', 'leads', 'staff', 'customers', 'shares', 'guides', 'activity'] as const;
 type Table = (typeof TABLES)[number];
 /** Tables whose newest rows come first in the app (others keep oldest first). */
@@ -128,11 +130,18 @@ async function fetchStaffDB(): Promise<DB> {
 
 let commits = 0;
 async function loadStaff() {
+  // show the last data straight away (same person, same device), then bring it up to date.
+  // This comes before the sign-in check, which can need a trip to the server (slow on a phone) when the saved sign-in has to be renewed.
+  const cached = readCache<{ email: string; db: DB }>(STAFF_CACHE);
+  const savedLogin = readCache<{ user?: { email?: string } }>('pushpak-staff-auth')?.user?.email;
+  if (status.mode !== 'staff' && savedLogin && cached?.email === savedLogin && cached.db?.staff?.length) {
+    authEmail = savedLogin;
+    db = { ...cached.db, leads: (cached.db.leads ?? []).map(normLead) };
+    setStatus({ mode: 'staff', ready: true, error: '' });
+  }
   const { data: { session } } = await sb.auth.getSession();
   authEmail = session?.user.email ?? null;
   if (!session) { db = emptyDB(); setStatus({ mode: 'staff', ready: true, error: '' }); return; }
-  // show the last data straight away (same person, same device), then bring it up to date
-  const cached = readCache<{ email: string; db: DB }>(STAFF_CACHE);
   if (status.mode !== 'staff' && cached?.email === authEmail && cached.db?.staff?.length) {
     db = { ...cached.db, leads: (cached.db.leads ?? []).map(normLead) };
     setStatus({ mode: 'staff', ready: true, error: '' });
@@ -328,7 +337,6 @@ export const LEAD_STATUS: Record<Lead['status'], string> = {
   new: 'New', contacted: 'Contacted', confirmed: 'Requirement Confirmed', quoted: 'Quotation Sent', awaiting: 'Awaiting Confirmation', won: 'Closed – Won', lost: 'Closed – Lost',
 };
 export const isLeadOpen = (l: Lead) => l.status !== 'won' && l.status !== 'lost';
-const OLD_CATEGORY: Record<string, string> = { Consumer: 'Individual / Home Customer', 'Reseller / Shop owner': 'Dealer / Retailer', 'Wholesale buyer': 'Dealer / Retailer' };
 /** Leads saved before the lead desk update (or sent by the website) → today's statuses and customer categories. */
 export function normLead(l: Lead): Lead {
   const status = (l.status as string) === 'follow_up' ? (l.quotationSent ? 'quoted' : 'contacted') : l.status;

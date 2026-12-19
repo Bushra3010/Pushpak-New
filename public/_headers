@@ -1,3 +1,7 @@
+# file names in /assets change whenever their content changes, so phones can keep them and skip the re-check on every visit
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
 /download/*
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename=Pushpak-Parts.apk

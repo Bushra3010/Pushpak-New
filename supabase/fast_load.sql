@@ -1,3 +1,4 @@
+-- NOTE: lead_desk.sql replaces admin_data below (it hides mobile numbers from chosen staff). If you re-run this file, run lead_desk.sql again after it.
 -- Faster admin start: everything the admin panel needs in one request (row level security still applies). Safe to re-run.
 create or replace function public.admin_data() returns jsonb
 language sql stable security invoker set search_path = public as $$

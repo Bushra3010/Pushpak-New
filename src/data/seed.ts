@@ -189,14 +189,14 @@ export const seedEnquiries: Enquiry[] = [
 
 const dayStr = (offset: number) => new Date(now + offset * 86400000).toISOString().slice(0, 10);
 const lead = (n: number, x: Partial<Lead> & Pick<Lead, 'name' | 'phone' | 'requirement' | 'status' | 'source'>, age: number): Lead => ({
-  id: `ld-${n}`, number: `LD-${String(n).padStart(4, '0')}`, city: 'Chennai', customerType: 'Technician', quotationSent: false, quoteAmount: null, quoteSentAt: null,
+  id: `ld-${n}`, number: `LD-${String(n).padStart(4, '0')}`, city: 'Chennai', customerType: 'Technician', enquiryType: 'Spare Parts', quotationSent: false, quoteAmount: null, quoteSentAt: null,
   nextFollowUp: null, assignedTo: 'Store Manager', lostReason: '', notes: [], createdAt: daysAgo(age, 2), updatedAt: daysAgo(Math.max(0, age - 1)), closedAt: null, createdBy: 'Store Manager', ...x,
 });
 export const seedLeads: Lead[] = [
   lead(1, { name: 'Murugan AC Services', phone: '9884011223', source: 'WhatsApp', requirement: 'Daikin 1.5 ton outdoor fan motor × 2 and 45 µF capacitor × 10', status: 'new', nextFollowUp: dayStr(0) }, 0),
-  lead(2, { name: 'Kavitha S', phone: '9003456712', customerType: 'Consumer', source: 'Phone call', requirement: 'Samsung double-door fridge not cooling — needs thermostat / gas refill', status: 'follow_up', nextFollowUp: dayStr(-2),
+  lead(2, { name: 'Kavitha S', phone: '9003456712', customerType: 'Consumer', source: 'Phone call', requirement: 'Samsung double-door fridge not cooling — needs thermostat / gas refill', status: 'contacted', nextFollowUp: dayStr(-2),
     notes: [{ id: 'ln-1', at: daysAgo(3), by: 'Ravi (Counter)', text: 'Asked for model number photo on WhatsApp.' }] }, 4),
-  lead(3, { name: 'Sri Lakshmi Traders', phone: '9445098765', city: 'Ambattur', customerType: 'Reseller / Shop owner', source: 'WhatsApp', requirement: 'Monthly order: copper elbows ×200, insulation ×50, brazing rods ×10', status: 'follow_up',
+  lead(3, { name: 'Sri Lakshmi Traders', phone: '9445098765', city: 'Ambattur', customerType: 'Reseller / Shop owner', source: 'WhatsApp', requirement: 'Monthly order: copper elbows ×200, insulation ×50, brazing rods ×10', status: 'quoted',
     quotationSent: true, quoteAmount: 18450, quoteSentAt: daysAgo(2), nextFollowUp: dayStr(1), notes: [{ id: 'ln-2', at: daysAgo(2), by: 'Store Manager', text: 'Quotation sent on WhatsApp. Waiting for confirmation.' }] }, 6),
   lead(4, { name: 'Rahim Electricals', phone: '9840556677', city: 'Perambur', source: 'Walk-in', requirement: 'LG washing machine drain pump × 3', status: 'new' }, 9),
   lead(5, { name: 'Cool Point Services', phone: '9789012345', city: 'Porur', customerType: 'Wholesale buyer', source: 'Reference', requirement: 'R32 gas cylinders × 5', status: 'won',

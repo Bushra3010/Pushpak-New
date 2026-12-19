@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { buildSeed } from './seed';
 import type {
   Activity, Category, Customer, DB, Enquiry, EnquiryItem, CustomerType, EnquiryStatus, FieldDef, Guide, MovementType,
-  Product, Role, Settings, Share, StaffUser, Lead, LeadNote,
+  Product, Role, Settings, Share, StaffUser, Lead, LeadNote, EnquiryType,
 } from './types';
 
 import { sb } from './supabase';
@@ -113,6 +113,7 @@ async function fetchStaffDB(): Promise<DB> {
     const d = data as Record<string, unknown>;
     TABLES.forEach((t) => { (next as unknown as Record<Table, unknown>)[t] = d[t] ?? []; });
     if (d.settings) next.settings = { ...next.settings, ...(d.settings as object) };
+    next.leads = next.leads.map(normLead);
     return next;
   }
   const [lists, settings] = await Promise.all([
@@ -121,6 +122,7 @@ async function fetchStaffDB(): Promise<DB> {
   ]);
   TABLES.forEach((t, i) => { (next as unknown as Record<Table, unknown[]>)[t] = lists[i]; });
   if (settings.data?.data) next.settings = { ...next.settings, ...settings.data.data };
+  next.leads = next.leads.map(normLead);
   return next;
 }
 
@@ -132,7 +134,7 @@ async function loadStaff() {
   // show the last data straight away (same person, same device), then bring it up to date
   const cached = readCache<{ email: string; db: DB }>(STAFF_CACHE);
   if (status.mode !== 'staff' && cached?.email === authEmail && cached.db?.staff?.length) {
-    db = cached.db;
+    db = { ...cached.db, leads: (cached.db.leads ?? []).map(normLead) };
     setStatus({ mode: 'staff', ready: true, error: '' });
   } else {
     setStatus({ mode: 'staff', ready: status.mode === 'staff' && status.ready, error: '' });
@@ -322,7 +324,27 @@ export function shareState(s: Share): 'active' | 'expired' | 'revoked' {
 export const shareUrl = (s: Share) => `${location.origin}${location.pathname}#/s/${s.token}`;
 
 // ---------- leads ----------
-export const isLeadOpen = (l: Lead) => l.status === 'new' || l.status === 'follow_up';
+export const LEAD_STATUS: Record<Lead['status'], string> = {
+  new: 'New', contacted: 'Contacted', confirmed: 'Requirement Confirmed', quoted: 'Quotation Sent', awaiting: 'Awaiting Confirmation', won: 'Closed – Won', lost: 'Closed – Lost',
+};
+export const isLeadOpen = (l: Lead) => l.status !== 'won' && l.status !== 'lost';
+const OLD_CATEGORY: Record<string, string> = { Consumer: 'Individual / Home Customer', 'Reseller / Shop owner': 'Dealer / Retailer', 'Wholesale buyer': 'Dealer / Retailer' };
+/** Leads saved before the lead desk update (or sent by the website) → today's statuses and customer categories. */
+export function normLead(l: Lead): Lead {
+  const status = (l.status as string) === 'follow_up' ? (l.quotationSent ? 'quoted' : 'contacted') : l.status;
+  const customerType = OLD_CATEGORY[l.customerType] ?? l.customerType;
+  return status === l.status && customerType === l.customerType ? l : { ...l, status, customerType };
+}
+/** Super Admin always sees customer mobile numbers; others unless it is switched off for them (Staff & Roles). */
+export const canSeeLeadPhones = (s = currentStaff()) => !!s && (s.role === 'super_admin' || s.seeLeadPhones !== false);
+export const maskPhone = (p: string) => `••••••${p.replace(/\D/g, '').slice(-4)}`;
+/** Who gets a new lead of this enquiry type: the staff member set for it with the fewest open leads. */
+export function assigneeFor(d: DB, type: EnquiryType | '' | undefined): string {
+  if (!type) return '';
+  const who = d.staff.filter((s) => s.active && s.leadTypes?.includes(type));
+  const load = (name: string) => d.leads.filter((l) => isLeadOpen(l) && l.assignedTo === name).length;
+  return [...who].sort((a, b) => load(a.name) - load(b.name))[0]?.name ?? '';
+}
 /** Whole days since the lead came in (open leads), or how long it took to close. */
 export function leadAgeDays(l: Lead) {
   const end = l.closedAt ? +new Date(l.closedAt) : Date.now();
@@ -368,7 +390,7 @@ export const api = {
     await loadCustomer();
   },
   /** A visitor without access leaves their requirement; it lands in Leads. */
-  async submitLead(input: { name: string; phone: string; city: string; customerType: CustomerType; requirement: string }) {
+  async submitLead(input: { name: string; phone: string; city: string; customerType: string; enquiryType: string; requirement: string }) {
     const { data, error } = await sb.rpc('submit_lead', { p_input: input });
     if (error) throw new Error(error.message);
     return data as { number: string };
@@ -452,7 +474,12 @@ export const api = {
     const n = db.leads.reduce((m, x) => Math.max(m, parseInt(x.number.slice(3), 10) || 0), 0) + 1;
     const prev = db.leads.find((x) => x.id === l.id);
     const closing = !isLeadOpen(l) && (!prev || isLeadOpen(prev));
-    const notes: LeadNote[] = note?.trim() ? [{ id: uid('ln'), at: nowISO(), by, text: note.trim() }, ...l.notes] : l.notes;
+    // the activity history records every change of status or owner by itself
+    const auto: string[] = [];
+    if (prev && prev.status !== l.status) auto.push(`Status: ${LEAD_STATUS[prev.status] ?? prev.status} → ${LEAD_STATUS[l.status]}`);
+    if (prev && prev.assignedTo !== l.assignedTo) auto.push(l.assignedTo ? `Assigned to ${l.assignedTo}` : 'Unassigned');
+    const text = [note?.trim(), ...auto].filter(Boolean).join(' · ');
+    const notes: LeadNote[] = text ? [{ id: uid('ln'), at: nowISO(), by, text }, ...l.notes] : l.notes;
     const rec: Lead = {
       ...l, notes, updatedAt: nowISO(),
       number: exists ? l.number : `LD-${String(n).padStart(4, '0')}`,

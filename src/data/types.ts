@@ -129,10 +129,15 @@ export interface Enquiry {
 }
 
 // ---------- leads (WhatsApp / call / walk-in follow-up tracker) ----------
-export type LeadStatus = 'new' | 'follow_up' | 'won' | 'lost';
-export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Website enquiry' | 'Website form' | 'Website sign-up' | 'Reference' | 'Other';
+/** new → contacted → confirmed → quoted → awaiting are "open"; won / lost are "closed". */
+export type LeadStatus = 'new' | 'contacted' | 'confirmed' | 'quoted' | 'awaiting' | 'won' | 'lost';
+export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Google Search / Maps' | 'Instagram' | 'Facebook' | 'Website enquiry' | 'Website form' | 'Website sign-up' | 'Reference' | 'Other';
+export type EnquiryType = 'Spare Parts' | 'Air Conditioner (AC)' | 'Service / Repair' | 'Installation' | 'Other Enquiry';
+export type LeadPriority = 'Normal' | 'High' | 'Urgent';
 
 export interface LeadNote { id: string; at: string; by: string; text: string }
+/** A photo or document attached to a lead (kept in the private "lead-files" storage bucket). */
+export interface LeadFile { id: string; name: string; path: string; type: string; size: number; at: string; by: string }
 
 export interface Lead {
   id: string;
@@ -140,15 +145,20 @@ export interface Lead {
   name: string;
   phone: string;
   city: string;
-  customerType: CustomerType;
+  customerType: string; // customer category (see LEAD_CATEGORIES)
   source: LeadSource;
+  enquiryType?: EnquiryType | '';
+  productCategory?: string;
   requirement: string;
-  status: LeadStatus; // new / follow_up are "pending"; won / lost are "closed"
+  status: LeadStatus;
   quotationSent: boolean;
   quoteAmount: number | null;
   quoteSentAt: string | null;
   nextFollowUp: string | null; // YYYY-MM-DD
   assignedTo: string; // staff name
+  priority?: LeadPriority;
+  remarks?: string; // internal remarks
+  files?: LeadFile[];
   lostReason: string;
   notes: LeadNote[];
   enquiryId?: string;
@@ -169,6 +179,8 @@ export interface StaffUser {
   role: Role;
   pin?: string; // no longer used: staff sign in with email + password (Supabase Auth)
   active: boolean;
+  leadTypes?: EnquiryType[]; // new leads of these enquiry types are given to this person
+  seeLeadPhones?: boolean; // false = customer mobile numbers are hidden from this person (Super Admin always sees them)
   lastLoginAt: string | null;
   createdAt: string;
 }

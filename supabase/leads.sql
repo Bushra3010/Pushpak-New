@@ -1,3 +1,4 @@
+-- NOTE: lead_desk.sql replaces _new_lead and submit_lead below. If you re-run this file, run lead_desk.sql again after it.
 -- Leads from the website. Run after schema.sql (safe to re-run).
 -- 1) Every website enquiry also becomes a lead.  2) Visitors without access can send a requirement (submit_lead).
 

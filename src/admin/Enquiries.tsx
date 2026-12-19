@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Phone, MapPin, MessageCircle, Inbox, Target } from 'lucide-react';
-import { useDB, api, useStaff, can } from '../data/store';
+import { useDB, api, useStaff, can, canSeeLeadPhones, maskPhone } from '../data/store';
 import type { Lead } from '../data/types';
 import { LeadModal, blankLead } from './Leads';
 import type { EnquiryStatus } from '../data/types';
@@ -16,10 +16,11 @@ export default function Enquiries() {
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
   const staff = useStaff()!;
+  const seePhones = canSeeLeadPhones(staff);
   const navTo = useNavigate();
   const [newLead, setNewLead] = useState<Lead | null>(null);
   const list = useMemo(() => db.enquiries.filter((e) =>
-    (!st || e.status === st) && (!q || `${e.number} ${e.customerName} ${e.phone} ${e.city}`.toLowerCase().includes(q.toLowerCase()))), [db.enquiries, q, st]);
+    (!st || e.status === st) && (!q || `${e.number} ${e.customerName} ${seePhones ? e.phone : ''} ${e.city}`.toLowerCase().includes(q.toLowerCase()))), [db.enquiries, q, st]);
   const selId = sp.get('id') ?? list[0]?.id;
   const e = db.enquiries.find((x) => x.id === selId);
   const est = e?.items.reduce((s, it) => s + it.qty * (db.products.find((p) => p.id === it.productId)?.sellingPrice ?? 0), 0) ?? 0;
@@ -57,19 +58,19 @@ export default function Enquiries() {
                     return existing
                       ? <button className="btn" onClick={() => navTo(`/admin/leads?id=${existing.id}`)}><Target size={15} />Open lead {existing.number}</button>
                       : <button className="btn" onClick={() => setNewLead(blankLead(staff.name, {
-                          name: e.customerName, phone: e.phone, city: e.city, customerType: e.customerType, source: 'Website enquiry', enquiryId: e.id,
+                          name: e.customerName, phone: e.phone, city: e.city, customerType: e.customerType, source: 'Website enquiry', enquiryType: 'Spare Parts', enquiryId: e.id,
                           requirement: `${e.number}: ${e.items.map((it) => `${it.name} (${it.sku}) × ${it.qty}`).join(', ')}${e.note ? ` — “${e.note}”` : ''}`,
                         }))}><Target size={15} />Add to Leads</button>;
                   })()}
-                  <a className="btn wa" target="_blank" rel="noreferrer"
+                  {seePhones && <a className="btn wa" target="_blank" rel="noreferrer"
                     href={`https://wa.me/91${e.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hello ${e.customerName}, thank you for enquiry ${e.number} at ${db.settings.companyName}. `)}`}>
-                    <MessageCircle size={15} />Reply on WhatsApp</a>
+                    <MessageCircle size={15} />Reply on WhatsApp</a>}
                 </div>
               </div>
               <div className="cust">
                 <div><small>Customer</small><b>{e.customerName}</b></div>
                 <div><small>Type</small><b>{e.customerType}</b></div>
-                <div><small><Phone size={12} /> Phone</small><b>{e.phone}</b></div>
+                <div><small><Phone size={12} /> Phone</small><b>{seePhones ? e.phone : maskPhone(e.phone)}</b></div>
                 <div><small><MapPin size={12} /> City</small><b>{e.city || '—'}</b></div>
               </div>
               {e.note && <div className="note">“{e.note}”</div>}

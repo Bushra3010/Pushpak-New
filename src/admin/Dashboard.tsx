@@ -60,9 +60,9 @@ export default function Dashboard() {
 
       {can('leads.manage', staff) && (
         <section className="card leads-card">
-          <div className="card-head"><h3>Leads &amp; follow-ups</h3><div className="row gap"><Link to="/admin/leads?id=new" className="btn sm primary"><Plus size={14} />Add lead</Link><Link to="/admin/leads" className="link tiny">All leads</Link></div></div>
+          <div className="card-head"><h3>Leads &amp; follow-ups</h3><div className="row gap"><Link to="/admin/leads?id=new" className="btn sm primary"><Plus size={14} />New lead</Link><Link to="/admin/leads" className="link tiny">All leads</Link></div></div>
           <div className="lead-stats">
-            <Link to="/admin/leads?f=open" className="ls"><Target size={18} /><b>{lg.open.length}</b><small>Pending</small></Link>
+            <Link to="/admin/leads?f=open" className="ls"><Target size={18} /><b>{lg.open.length}</b><small>Open leads</small></Link>
             <Link to="/admin/leads?f=due" className="ls warn"><CalendarClock size={18} /><b>{lg.due.length}</b><small>Follow-up due</small></Link>
             <Link to="/admin/leads?f=noquote" className="ls amber"><FileX2 size={18} /><b>{lg.noquote.length}</b><small>Quote not sent</small></Link>
             <Link to="/admin/leads?f=quoted" className="ls blue"><FileCheck2 size={18} /><b>{lg.quoted.length}</b><small>Quote sent</small></Link>

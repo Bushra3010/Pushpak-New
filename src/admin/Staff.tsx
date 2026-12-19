@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, Check, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, X, Eye, EyeOff } from 'lucide-react';
 import { useDB, api, uid, useStaff, ROLE_LABEL, ROLE_PERMS, PERM_LABEL, type Perm } from '../data/store';
-import type { Role, StaffUser } from '../data/types';
+import type { EnquiryType, Role, StaffUser } from '../data/types';
+import { ENQUIRY_TYPES } from './Leads';
+import { canSeeLeadPhones } from '../data/store';
 import { Modal, useToast, timeAgo } from '../components/ui';
 
 const ROLES: Role[] = ['super_admin', 'admin', 'sub_admin'];
@@ -22,13 +24,15 @@ export default function Staff() {
 
       <div className="card flush">
         <div className="tbl-wrap"><table className="tbl">
-          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Gets leads for</th><th>Lead mobiles</th><th>Status</th><th>Last login</th><th></th></tr></thead>
           <tbody>
             {db.staff.map((s) => (
               <tr key={s.id}>
                 <td><b>{s.name}</b>{s.id === me.id && <small className="muted">You</small>}</td>
                 <td>{s.email}</td><td>{s.phone}</td>
                 <td><span className={`role-pill r-${s.role}`}>{ROLE_LABEL[s.role]}</span></td>
+                <td>{s.leadTypes?.length ? s.leadTypes.join(', ') : <span className="muted">—</span>}</td>
+                <td>{canSeeLeadPhones(s) ? <span className="lt q-yes"><Eye size={13} />Can see</span> : <span className="lt q-no"><EyeOff size={13} />Hidden</span>}</td>
                 <td>{s.active ? <span className="badge st-active">active</span> : <span className="badge st-archived">disabled</span>}</td>
                 <td className="muted">{s.lastLoginAt ? timeAgo(s.lastLoginAt) : 'Never'}</td>
                 <td className="actions">
@@ -72,6 +76,21 @@ export default function Staff() {
             <label className="field"><span>Phone</span><input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
             <label className="field"><span>Role</span><select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
             <label className="check span2"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Account active</label>
+          </div>
+          <div className="lead-box" style={{ margin: '14px 0' }}>
+            <span className="lb-t">Leads</span>
+            <div className="field"><span>Gets new leads for</span>
+              <div className="chips">
+                {ENQUIRY_TYPES.map((t) => { const on = edit.leadTypes?.includes(t) ?? false; return (
+                  <button type="button" key={t} className={`chip ${on ? 'on' : ''}`}
+                    onClick={() => setEdit({ ...edit, leadTypes: on ? edit.leadTypes!.filter((x) => x !== t) : [...(edit.leadTypes ?? []), t] as EnquiryType[] })}>{t}</button>); })}
+              </div>
+              <small className="hint">A new lead of a ticked type is assigned to this person automatically (it can still be changed on the lead). If two people have the same type, the one with fewer open leads gets it.</small>
+            </div>
+            <label className="check"><input type="checkbox" disabled={edit.role === 'super_admin'} checked={edit.role === 'super_admin' || edit.seeLeadPhones !== false}
+              onChange={(e) => setEdit({ ...edit, seeLeadPhones: e.target.checked })} /> Can see customer mobile numbers on leads and enquiries</label>
+            {edit.role === 'super_admin' ? <small className="hint">A Super Admin always sees mobile numbers.</small>
+              : edit.seeLeadPhones === false && <small className="hint">This person sees only the last 4 digits and cannot call or WhatsApp from the lead. They can still type the number when adding a new lead.</small>}
           </div>
           <div className="note tiny">To let this person sign in, also create their login in Supabase: <b>Authentication → Users → Add user → Create new user</b>, with the same email, a password, and “Auto confirm user” ticked. Share the password with them privately.</div>
           <p className="tiny muted">{ROLE_LABEL[edit.role]} can: {ROLE_PERMS[edit.role].map((p) => PERM_LABEL[p]).join(' · ')}</p>

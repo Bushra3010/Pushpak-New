@@ -33,11 +33,11 @@ export default function Login() {
       <form className="login-card" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <span className="lock"><Lock size={20} /></span>
         <h3>Staff sign in</h3>
-        <label className="field"><span>Email</span><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="field"><span>User ID or email</span><input type="text" autoCapitalize="none" spellCheck={false} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field"><span>Password</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {err && <div className="alert err">{err}</div>}
         <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="tiny muted center">Forgot your password? Ask the shop owner (Super Admin) to reset it.</p>
+        <p className="tiny muted center">Forgot your password? Ask the Admin to set a new one.</p>
         <Link to="/catalogue" className="tiny link center">Go to the website instead →</Link>
       </form>
     </div>

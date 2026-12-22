@@ -44,7 +44,7 @@ language sql stable security definer set search_path = public as $$
   limit 1
 $$;
 create or replace function public.is_staff() returns boolean
-language sql stable security definer set search_path = public as $$ select public.staff_role() is not null $$;
+language sql stable security definer set search_path = public as $$ select coalesce(public.staff_role() in ('super_admin', 'admin', 'sub_admin'), false) $$; -- not role 'user': see users.sql
 
 -- ---------- row level security ----------
 do $$

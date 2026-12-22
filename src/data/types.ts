@@ -169,7 +169,7 @@ export interface Lead {
 }
 
 // ---------- staff & roles ----------
-export type Role = 'super_admin' | 'admin' | 'sub_admin';
+export type Role = 'super_admin' | 'admin' | 'sub_admin' | 'user'; // user = sees only the leads assigned to them
 
 export interface StaffUser {
   id: string;

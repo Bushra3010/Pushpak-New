@@ -2,14 +2,16 @@ import { NavLink, Navigate, Outlet, useLocation, useNavigate, Link } from 'react
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard, Package, FolderTree, Tags, ArrowLeftRight, Inbox, Settings, LogOut, Store, Search, Bell, Menu, ChevronRight, Plus,
-  Users, Share2, BookOpen, ShieldCheck, Lock, Target, X, MoreHorizontal,
+  Users, Share2, BookOpen, ShieldCheck, Lock, Target, X, MoreHorizontal, UserPlus,
 } from 'lucide-react';
 import { useDB, stockState, useStaff, api, can, ROLE_LABEL, followUpState, isLeadOpen, type Perm } from '../data/store';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const staff = useStaff();
-  return staff ? <>{children}</> : <Navigate to="/admin/login" state={{ from: loc.pathname }} replace />;
+  if (!staff) return <Navigate to="/admin/login" state={{ from: loc.pathname }} replace />;
+  if (staff.role === 'user' && loc.pathname !== '/admin/leads') return <Navigate to="/admin/leads" replace />; // users have only this page
+  return <>{children}</>;
 }
 
 /** Wrap a page that needs a permission. */
@@ -27,7 +29,7 @@ export function RequirePerm({ perm, children }: { perm: Perm; children: ReactNod
 
 const titles: Record<string, string> = {
   '': 'Dashboard', products: 'Item Master', categories: 'Categories & Fields', brands: 'Brands', stock: 'Stock Ledger', enquiries: 'Enquiries', leads: 'Leads',
-  settings: 'Website Settings', customers: 'Customers', shares: 'Shared Links', guides: 'Buying Guides', staff: 'Staff & Roles',
+  settings: 'Website Settings', customers: 'Customers', shares: 'Shared Links', guides: 'Buying Guides', staff: 'Staff & Roles', users: 'Users',
 };
 
 export default function AdminLayout() {
@@ -49,7 +51,10 @@ export default function AdminLayout() {
   const sub = parts[1] ? (parts[1] === 'new' ? 'New' : 'Edit') : null;
 
   type Item = { to: string; icon: typeof Package; label: string; end?: boolean; count?: number; hot?: boolean; perm?: Perm };
-  const groups: { title: string; items: Item[] }[] = [
+  const isUser = staff.role === 'user';
+  const groups: { title: string; items: Item[] }[] = isUser ? [
+    { title: 'Leads', items: [{ to: '/admin/leads', icon: Target, label: 'My leads', count: dueLeads || openLeads, hot: dueLeads > 0 }] },
+  ] : [
     { title: 'Inventory', items: [
       { to: '/admin', icon: LayoutDashboard, label: 'Dashboard', end: true },
       { to: '/admin/products', icon: Package, label: 'Item Master', count: db.products.length },
@@ -65,6 +70,7 @@ export default function AdminLayout() {
       { to: '/admin/guides', icon: BookOpen, label: 'Buying Guides', perm: 'guides.manage' },
     ] },
     { title: 'System', items: [
+      { to: '/admin/users', icon: UserPlus, label: 'Users', count: db.staff.filter((s) => s.role === 'user').length, perm: 'users.manage' },
       { to: '/admin/staff', icon: ShieldCheck, label: 'Staff & Roles', perm: 'staff.manage' },
       { to: '/admin/settings', icon: Settings, label: 'Website Settings', perm: 'settings.manage' },
     ] },
@@ -107,19 +113,19 @@ export default function AdminLayout() {
           <button className="icon-btn" onClick={() => (matchMedia('(max-width: 900px)').matches ? setDrawer(true) : setCollapsed((c) => !c))} aria-label="Toggle menu"><Menu size={18} /></button>
           <b className="m-title">{sub ? `${section} · ${sub}` : section}</b>
           <div className="crumbs"><span>Pushpak ERP</span><ChevronRight size={14} /><span className={sub ? '' : 'cur'}>{section}</span>{sub && <><ChevronRight size={14} /><span className="cur">{sub}</span></>}</div>
-          <form className="top-search" onSubmit={(e) => { e.preventDefault(); nav(`/admin/products?q=${encodeURIComponent(q)}`); }}>
+          {!isUser && <form className="top-search" onSubmit={(e) => { e.preventDefault(); nav(`/admin/products?q=${encodeURIComponent(q)}`); }}>
             <Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Part ID, name, brand…  (Enter)" />
-          </form>
+          </form>}
           {can('products.edit', staff) && <button className="btn primary sm top-new" onClick={() => nav('/admin/products/new')} aria-label="New item"><Plus size={15} /><span>New item</span></button>}
-          <button className="icon-btn bell" onClick={() => nav('/admin/products?stock=alert')} title={`${alerts} stock alerts`}><Bell size={18} />{alerts > 0 && <em>{alerts}</em>}</button>
+          {!isUser && <button className="icon-btn bell" onClick={() => nav('/admin/products?stock=alert')} title={`${alerts} stock alerts`}><Bell size={18} />{alerts > 0 && <em>{alerts}</em>}</button>}
           <span className={`role-pill r-${staff.role}`}>{ROLE_LABEL[staff.role]}</span>
         </header>
         <div className="content"><Outlet /></div>
       </div>
 
       <nav className="a-bnav">
-        <NavLink to="/admin" end><LayoutDashboard size={20} /><span>Home</span></NavLink>
-        <NavLink to="/admin/products"><Package size={20} /><span>Items</span></NavLink>
+        {!isUser && <><NavLink to="/admin" end><LayoutDashboard size={20} /><span>Home</span></NavLink>
+        <NavLink to="/admin/products"><Package size={20} /><span>Items</span></NavLink></>}
         {can('leads.manage', staff) && <NavLink to="/admin/leads"><span className="bn-ic"><Target size={20} />{dueLeads > 0 && <em>{dueLeads}</em>}</span><span>Leads</span></NavLink>}
         {can('shares.manage', staff) && <NavLink to="/admin/shares"><Share2 size={20} /><span>Share</span></NavLink>}
         <button onClick={() => setDrawer(true)}><MoreHorizontal size={20} /><span>More</span></button>

@@ -18,7 +18,7 @@ export default function Staff() {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>Staff &amp; Roles</h1><p className="muted">Who can sign in to the admin panel and what each role can do. Staff sign in with their email and password.</p></div>
+        <div><h1>Staff &amp; Roles</h1><p className="muted">Who can sign in to the admin panel and what each role can do. People who should see only their own leads are on the Users page.</p></div>
         <button className="btn primary" onClick={() => setEdit({ id: uid('st'), name: '', email: '', phone: '', role: 'sub_admin', active: true, lastLoginAt: null, createdAt: new Date().toISOString() })}><Plus size={15} />Add staff</button>
       </div>
 
@@ -26,7 +26,7 @@ export default function Staff() {
         <div className="tbl-wrap"><table className="tbl">
           <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Gets leads for</th><th>Lead mobiles</th><th>Status</th><th>Last login</th><th></th></tr></thead>
           <tbody>
-            {db.staff.map((s) => (
+            {db.staff.filter((s) => s.role !== 'user').map((s) => (
               <tr key={s.id}>
                 <td><b>{s.name}</b>{s.id === me.id && <small className="muted">You</small>}</td>
                 <td>{s.email}</td><td>{s.phone}</td>

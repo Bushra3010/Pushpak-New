@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Search, Phone, MessageCircle, Target, CalendarClock, FileCheck2, FileX2, Trash2, Clock, Download, Globe, Paperclip, FileText, X, Trophy, Layers, EyeOff, Flag } from 'lucide-react';
+import { Plus, Search, Phone, MessageCircle, Target, CalendarClock, FileCheck2, FileX2, Trash2, Clock, Download, Globe, Paperclip, FileText, X, Trophy, Layers, EyeOff, Flag, ArrowRightLeft } from 'lucide-react';
 import { useDB, api, can, useStaff, uid, isLeadOpen, leadAgeDays, followUpState, todayStr, LEAD_STATUS, canSeeLeadPhones, maskPhone, assigneeFor } from '../data/store';
 import type { EnquiryType, Lead, LeadFile, LeadPriority, LeadSource, LeadStatus } from '../data/types';
 import { uploadLeadFile, leadFileUrls, removeLeadFiles, isImage, fileSize, LEAD_FILE_ACCEPT, LEAD_FILE_MAX_MB } from '../data/leadFiles';
@@ -59,28 +59,45 @@ export default function Leads() {
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
   const [typ, setTyp] = useState('');
-  const [mine, setMine] = useState(false);
+  const who = sp.get('who') ?? ''; // staff name, or '-' for unassigned
+  const canTransfer = can('leads.transfer', staff);
+  const toast = useToast();
+  const [sel, setSel] = useState<string[]>([]);
+  const [to, setTo] = useState('');
+  const [moving, setMoving] = useState(false);
   const f = (sp.get('f') as Filter) || 'open';
   const [edit, setEdit] = useState<Lead | null>(null);
   const groups = leadFilters(db.leads);
 
   useEffect(() => {
     const id = sp.get('id');
-    if (id === 'new') setEdit(blankLead(staff.name));
+    if (id === 'new') { if (canTransfer) setEdit(blankLead(staff.name)); }
     else if (id) { const l = db.leads.find((x) => x.id === id); if (l) setEdit(l); }
   }, [sp.get('id')]); // eslint-disable-line
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     const rows = groups[f].filter((l) => (!t || `${l.number} ${l.name} ${seePhones ? l.phone : ''} ${l.city} ${l.requirement}`.toLowerCase().includes(t))
-      && (!st || l.status === st) && (!typ || l.enquiryType === typ) && (!mine || l.assignedTo === staff.name));
+      && (!st || l.status === st) && (!typ || l.enquiryType === typ) && (!who || l.assignedTo === (who === '-' ? '' : who)));
     const rank = (l: Lead) => ({ overdue: 0, today: 1, later: 3 } as const)[followUpState(l) ?? 'later'] ?? 2;
     return ['open', 'due', 'noquote', 'quoted'].includes(f)
       ? [...rows].sort((a, b) => rank(a) - rank(b) || +new Date(a.createdAt) - +new Date(b.createdAt))
       : [...rows].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt));
-  }, [db.leads, f, q, st, typ, mine, seePhones]); // eslint-disable-line
+  }, [db.leads, f, q, st, typ, who, seePhones]); // eslint-disable-line
   const newFromWeb = groups.open.filter((l) => l.createdBy === 'Website' && !l.assignedTo).length;
-  const go = (v: Filter) => { setSt(''); setSp({ f: v }); };
+  const go = (v: Filter) => { setSt(''); setSp({ f: v, ...(who ? { who } : {}) }); };
+  const people = [...new Set([...db.staff.filter((s) => s.active).map((s) => s.name), ...db.leads.map((l) => l.assignedTo)].filter(Boolean))];
+  const picked = list.filter((l) => sel.includes(l.id)).map((l) => l.id); // never move a lead that is not on the screen
+  const transfer = async () => {
+    if (!to || moving) return;
+    setMoving(true);
+    try {
+      const n = await api.transferLeads(picked, to === '-' ? '' : to);
+      toast(to === '-' ? `${n} lead${n === 1 ? '' : 's'} unassigned` : `${n} lead${n === 1 ? '' : 's'} transferred to ${to}`);
+      setSel([]); setTo('');
+    } catch (e) { toast((e as Error).message, 'warn'); }
+    setMoving(false);
+  };
 
   const exportCsv = () => {
     const head = ['Lead no.', 'Customer / company', 'Mobile', 'Area / city', 'Customer category', 'Enquiry type', 'Product category', 'Requirement', 'Lead source', 'Status', 'Priority', 'Open/closed in (days)', 'Next follow-up', 'Quotation sent', 'Quote amount', 'Assigned to', 'Lost reason', 'Files', 'Internal remarks', 'Created', 'Closed', 'Last note'];
@@ -98,16 +115,16 @@ export default function Leads() {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>Lead management</h1><p className="muted">Register enquiries, track progress and follow up.</p></div>
+        <div><h1>{canTransfer ? 'Lead management' : 'My leads'}</h1><p className="muted">{canTransfer ? 'Register enquiries, track progress and follow up.' : 'Leads given to you by the Admin.'}</p></div>
         <div className="row gap">
           <button className="btn" onClick={exportCsv} disabled={!list.length}><Download size={15} />Export</button>
-          <button className="btn primary" onClick={() => setEdit(blankLead(staff.name))}><Plus size={15} />New lead</button>
+          {canTransfer && <button className="btn primary" onClick={() => setEdit(blankLead(staff.name))}><Plus size={15} />New lead</button>}
         </div>
       </div>
 
-      {newFromWeb > 0 && (
-        <button className="web-leads" onClick={() => { setSt(''); setTyp(''); setMine(false); setSp({ f: 'open' }); setQ(''); }}>
-          <Globe size={18} /><span><b>{newFromWeb} new lead{newFromWeb === 1 ? '' : 's'} from the website</b> — not assigned to anyone yet. Open one to assign it.</span>
+      {canTransfer && newFromWeb > 0 && (
+        <button className="web-leads" onClick={() => { setSt(''); setTyp(''); setSp({ f: 'open', who: '-' }); setQ(''); }}>
+          <Globe size={18} /><span><b>{newFromWeb} new lead{newFromWeb === 1 ? '' : 's'} from the website</b> — not assigned to anyone yet. Tick them to transfer.</span>
         </button>
       )}
 
@@ -127,13 +144,27 @@ export default function Leads() {
           <div className="search grow"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={seePhones ? 'Search name, mobile, lead no., requirement' : 'Search name, lead no., requirement'} /></div>
           <select value={st} onChange={(e) => setSt(e.target.value)} aria-label="Lead status"><option value="">All statuses</option>{STATUSES.map((x) => <option key={x} value={x}>{LEAD_STATUS[x]}</option>)}</select>
           <select value={typ} onChange={(e) => setTyp(e.target.value)} aria-label="Enquiry type"><option value="">All enquiry types</option>{ENQUIRY_TYPES.map((x) => <option key={x}>{x}</option>)}</select>
-          <label className="check"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> My leads</label>
+          {canTransfer && <select value={who} onChange={(e) => { const v = e.target.value; if (v) sp.set('who', v); else sp.delete('who'); setSp(sp, { replace: true }); }} aria-label="Assigned to">
+            <option value="">Everyone's leads</option><option value="-">Unassigned</option><option value={staff.name}>My leads</option>{people.filter((n) => n !== staff.name).map((n) => <option key={n}>{n}</option>)}</select>}
         </div>
-        <div className="lead-count"><b>{FILTERS.find((x) => x.v === f)?.l}</b><span className="muted">{list.length} record{list.length === 1 ? '' : 's'}</span></div>
-        {list.length === 0 ? <Empty icon={<Target size={36} />} title="No leads here" text="Register every WhatsApp, phone or walk-in enquiry as a lead so you can follow it up." /> : (
+        {canTransfer && picked.length > 0 && (
+          <div className="bulkbar lead-move">
+            <b>{picked.length} selected</b>
+            <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="Transfer to">
+              <option value="">Transfer to…</option>
+              {db.staff.filter((s) => s.active).sort((a, b) => +(b.role === 'user') - +(a.role === 'user')).map((s) => <option key={s.id} value={s.name}>{s.name}{s.role === 'user' ? '' : ' (staff)'}</option>)}
+              <option value="-">Nobody (unassign)</option>
+            </select>
+            <button className="btn sm primary" disabled={!to || moving} onClick={transfer}><ArrowRightLeft size={14} />{moving ? 'Transferring…' : 'Transfer'}</button>
+            <button className="btn sm" onClick={() => setSel([])}>Clear</button>
+          </div>
+        )}
+        <div className="lead-count">{canTransfer && list.length > 0 && <input type="checkbox" aria-label="Select all leads shown" checked={picked.length === list.length} onChange={() => setSel(picked.length === list.length ? [] : list.map((l) => l.id))} />}<b>{FILTERS.find((x) => x.v === f)?.l}</b><span className="muted">{list.length} record{list.length === 1 ? '' : 's'}</span></div>
+        {list.length === 0 ? <Empty icon={<Target size={36} />} title="No leads here" text={canTransfer ? 'Register every WhatsApp, phone or walk-in enquiry as a lead so you can follow it up.' : 'Leads show up here when the Admin transfers them to you.'} /> : (
           <div className="lead-list">
             {list.map((l) => (
               <div key={l.id} className={`lead-row st-${l.status}`} onClick={() => setEdit(l)} role="button" tabIndex={0}>
+                {canTransfer && <input type="checkbox" className="lr-pick" aria-label={`Select ${l.number}`} checked={sel.includes(l.id)} onClick={(e) => e.stopPropagation()} onChange={() => setSel((x) => (x.includes(l.id) ? x.filter((i) => i !== l.id) : [...x, l.id]))} />}
                 <div className="lr-main">
                   <div className="lr-top"><b>{l.name}</b><span className={`badge lead-${l.status}`}>{LEAD_STATUS[l.status]}</span>
                     {l.priority && l.priority !== 'Normal' && <span className={`lt pr-${l.priority.toLowerCase()}`}><Flag size={12} />{l.priority}</span>}</div>
@@ -319,7 +350,7 @@ export function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }
         <section className="lead-sec">
           <h4>Assignment &amp; follow-up</h4>
           <div className="form-grid">
-            <label className="field"><span>Assigned to</span><select value={l.assignedTo} onChange={(e) => { setAutoAssign(false); set('assignedTo', e.target.value); }}>
+            <label className="field"><span>Assigned to</span><select value={l.assignedTo} disabled={!can('leads.transfer', staff)} onChange={(e) => { setAutoAssign(false); set('assignedTo', e.target.value); }}>
               <option value="">Unassigned</option>{[...new Set([...people.map((s) => s.name), l.assignedTo].filter(Boolean))].map((n) => <option key={n}>{n}</option>)}</select>
               {isNew && autoAssign && l.enquiryType && assigneeFor(db, l.enquiryType) === l.assignedTo && <small className="hint">{l.enquiryType} leads go to {l.assignedTo}. You can change it.</small>}
             </label>

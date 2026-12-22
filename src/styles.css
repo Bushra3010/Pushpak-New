@@ -985,3 +985,7 @@ html.shield .shield-msg { display: grid; place-items: center; position: fixed; i
 .lf.add { display: grid; place-items: center; align-content: center; gap: 6px; text-align: center; border-style: dashed; color: var(--pri); cursor: pointer; padding: 8px; font-size: 13.5px; }
 .lf.add:hover { background: var(--pri-50); } .lf.add.busy { opacity: .6; cursor: progress; }
 .lt.pr-high { background: #ffedd5; color: #c2410c; } .lt.pr-urgent { background: #fee2e2; color: #b91c1c; }
+.lr-pick, .lead-count input { width: 18px; height: 18px; flex: none; cursor: pointer; }
+.lead-move { flex-wrap: wrap; position: sticky; top: 58px; z-index: 2; }
+.role-pill.r-user, .role-tag.r-user { background: #ecfeff; color: #0e7490; }
+.lead-count { justify-content: flex-start; gap: 12px; } .lead-count .muted { margin-left: auto; }

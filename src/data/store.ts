@@ -211,6 +211,8 @@ export function reload(mode: Mode = modeForHash()) {
 window.addEventListener('hashchange', () => { if (modeForHash() !== status.mode) reload(); });
 // pick up changes made on other phones/computers when the user comes back to the tab
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - loadedAt > 20000) reload(); });
+// a user waits for leads to be transferred to them, so their open page checks every minute
+setInterval(() => { if (status.mode === 'staff' && document.visibilityState === 'visible' && currentStaff()?.role === 'user') reload(); }, 60000);
 sb.auth.onAuthStateChange((_e, session) => { authEmail = session?.user.email ?? null; });
 reload();
 
@@ -249,20 +251,26 @@ export function customerAccessOk(c: Customer) {
 // ---------- roles & permissions ----------
 export type Perm =
   | 'products.edit' | 'products.delete' | 'products.cost' | 'stock.post' | 'categories.manage' | 'brands.manage'
-  | 'guides.manage' | 'customers.manage' | 'shares.manage' | 'enquiries.manage' | 'leads.manage' | 'staff.manage' | 'settings.manage';
+  | 'guides.manage' | 'customers.manage' | 'shares.manage' | 'enquiries.manage' | 'leads.manage' | 'leads.transfer' | 'users.manage' | 'staff.manage' | 'settings.manage';
 
-export const ROLE_LABEL: Record<Role, string> = { super_admin: 'Super Admin', admin: 'Admin', sub_admin: 'Sub Admin' };
+export const ROLE_LABEL: Record<Role, string> = { super_admin: 'Super Admin', admin: 'Admin', sub_admin: 'Sub Admin', user: 'User' };
 export const ROLE_PERMS: Record<Role, Perm[]> = {
-  super_admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage', 'staff.manage', 'settings.manage'],
-  admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage'],
-  sub_admin: ['products.edit', 'stock.post', 'enquiries.manage', 'leads.manage', 'shares.manage'],
+  super_admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage', 'leads.transfer', 'users.manage', 'staff.manage', 'settings.manage'],
+  admin: ['products.edit', 'products.delete', 'products.cost', 'stock.post', 'categories.manage', 'brands.manage', 'guides.manage', 'customers.manage', 'shares.manage', 'enquiries.manage', 'leads.manage', 'leads.transfer', 'users.manage'],
+  sub_admin: ['products.edit', 'stock.post', 'enquiries.manage', 'leads.manage', 'leads.transfer', 'shares.manage'],
+  user: ['leads.manage'], // only their own leads; enforced by supabase/users.sql
 };
 export const PERM_LABEL: Record<Perm, string> = {
   'products.edit': 'Add / edit items & photos', 'products.delete': 'Delete / archive items', 'products.cost': 'See cost price & stock value',
   'stock.post': 'Stock in / out entries', 'categories.manage': 'Categories & spec fields', 'brands.manage': 'Brands',
   'guides.manage': 'Buying guides', 'customers.manage': 'Approve catalogue customers', 'shares.manage': 'Share items with customers',
-  'enquiries.manage': 'Enquiries', 'leads.manage': 'Leads & follow-ups', 'staff.manage': 'Staff & roles', 'settings.manage': 'Website & company settings',
+  'enquiries.manage': 'Enquiries', 'leads.manage': 'Leads & follow-ups', 'leads.transfer': 'Add leads & transfer them to others', 'users.manage': 'Create users (ID & password)', 'staff.manage': 'Staff & roles', 'settings.manage': 'Website & company settings',
 };
+/** Users sign in with a short ID. Supabase Auth needs an email, so the ID gets a made-up domain that never receives mail. */
+const USER_DOMAIN = '@user.pushpak.local';
+export const USER_ID_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/i;
+export const loginEmail = (id: string) => { const t = id.trim().toLowerCase(); return t.includes('@') ? t : t + USER_DOMAIN; };
+export const loginId = (email: string) => (email.endsWith(USER_DOMAIN) ? email.slice(0, -USER_DOMAIN.length) : email);
 export function can(p: Perm, s = currentStaff()) { return !!s && ROLE_PERMS[s.role].includes(p); }
 
 // ---------- helpers ----------
@@ -366,16 +374,18 @@ export function followUpState(l: Lead): 'overdue' | 'today' | 'later' | null {
   return l.nextFollowUp < t ? 'overdue' : l.nextFollowUp === t ? 'today' : 'later';
 }
 
+const setupHint = (e: { code?: string; message: string }) => (e.code === 'PGRST202' ? 'User management is not switched on yet. Run supabase/users.sql in Supabase once, then try again.' : e.message);
+
 // ---------- API (swap for Supabase later) ----------
 export const api = {
   // staff sign-in (Supabase Auth)
   async staffLogin(email: string, password: string) {
-    const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong email or password' : error.message);
+    const { data, error } = await sb.auth.signInWithPassword({ email: loginEmail(email), password });
+    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong ID or password' : error.message);
     authEmail = data.user.email ?? null;
     await loadStaff();
     const s = currentStaff();
-    if (!s) { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); throw new Error('This email is not on the staff list, or the account is disabled. Ask the Super Admin.'); }
+    if (!s) { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); throw new Error('This login is disabled or not on the staff list. Ask the Admin.'); }
     commit(log(db, 'Signed in', ROLE_LABEL[s.role], s.name));
     return s;
   },
@@ -502,6 +512,28 @@ export const api = {
     const l = db.leads.find((x) => x.id === id);
     commit(log({ ...db, leads: db.leads.filter((x) => x.id !== id) }, 'Lead deleted', l ? `${l.number} · ${l.name}` : id));
     return delay(true);
+  },
+
+  /** Give leads to someone else ('' = nobody). Done in the database so notes saved by others meanwhile are kept. */
+  async transferLeads(ids: string[], to: string) {
+    await saving;
+    const { data, error } = await sb.rpc('transfer_leads', { p_ids: ids, p_to: to });
+    if (error) throw new Error(setupHint(error));
+    await loadStaff();
+    return data as number;
+  },
+
+  // users (login + staff row are made together in the database)
+  async saveUser(u: { id: string; name: string; login: string; phone: string; active: boolean }, password: string) {
+    const { data, error } = await sb.rpc('save_user', { p: { id: u.id, name: u.name, email: loginEmail(u.login), phone: u.phone, active: u.active }, p_password: password || null });
+    if (error) throw new Error(setupHint(error));
+    await loadStaff();
+    return data as StaffUser;
+  },
+  async deleteUser(id: string) {
+    const { error } = await sb.rpc('delete_user', { p_id: id });
+    if (error) throw new Error(setupHint(error));
+    await loadStaff();
   },
 
   // staff

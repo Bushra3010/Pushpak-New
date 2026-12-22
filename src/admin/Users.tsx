@@ -1,18 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Copy, RefreshCw, Users as UsersIcon } from 'lucide-react';
+import { Plus, Pencil, Trash2, Users as UsersIcon } from 'lucide-react';
 import { useDB, api, isLeadOpen, loginId, USER_ID_RE } from '../data/store';
 import type { StaffUser } from '../data/types';
 import { Modal, Empty, useToast } from '../components/ui';
+import { LoginDetails, PasswordField, type NewLogin } from './LoginDetails';
 
 type Draft = { id: string; name: string; login: string; phone: string; active: boolean; password: string };
 const blank: Draft = { id: '', name: '', login: '', phone: '', active: true, password: '' };
-
-/** Easy to read out on the phone: no 0/O or 1/l/I. */
-const makePassword = () => {
-  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => abc[n % abc.length]).join('');
-};
 
 /** People who only work on the leads given to them. The Admin makes their ID and password here. */
 export default function Users() {
@@ -21,7 +16,7 @@ export default function Users() {
   const [edit, setEdit] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [made, setMade] = useState<{ name: string; login: string; password: string } | null>(null);
+  const [made, setMade] = useState<NewLogin | null>(null);
   const users = db.staff.filter((s) => s.role === 'user');
   const leadsOf = (u: StaffUser) => db.leads.filter((l) => l.assignedTo === u.name);
 
@@ -45,12 +40,6 @@ export default function Users() {
     if (!confirm(`Remove ${u.name}? They will not be able to sign in any more.${n ? ` Their ${n} lead${n === 1 ? '' : 's'} will become unassigned.` : ''}`)) return;
     try { await api.deleteUser(u.id); toast(`${u.name} removed`); } catch (e) { toast((e as Error).message, 'warn'); }
   };
-  const copy = async () => {
-    if (!made) return;
-    const text = `Pushpak login\n${location.origin}${location.pathname}#/admin/login\nUser ID: ${made.login}\nPassword: ${made.password}`;
-    try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Could not copy. Please write it down.', 'warn'); }
-  };
-
   return (
     <div className="page">
       <div className="page-head">
@@ -87,24 +76,14 @@ export default function Users() {
             <label className="field"><span>Phone</span><input value={edit.phone} inputMode="tel" onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
             <label className="field span2"><span>User ID *</span><input value={edit.login} disabled={!!edit.id} autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="e.g. rahul" onChange={(e) => setEdit({ ...edit, login: e.target.value })} />
               {edit.id && <small className="hint">The user ID cannot be changed.</small>}</label>
-            <div className="field span2"><span>{edit.id ? 'New password' : 'Password *'}</span>
-              <div className="row gap"><input className="grow" aria-label="Password" value={edit.password} autoComplete="new-password" autoCapitalize="none" spellCheck={false} placeholder={edit.id ? 'Leave empty to keep the old one' : 'At least 8 characters'} onChange={(e) => setEdit({ ...edit, password: e.target.value })} />
-                <button type="button" className="btn" onClick={() => setEdit({ ...edit, password: makePassword() })}><RefreshCw size={14} />Generate</button></div>
-            </div>
+            <PasswordField label={edit.id ? 'New password' : 'Password *'} value={edit.password} placeholder={edit.id ? 'Leave empty to keep the old one' : 'At least 8 characters'} onChange={(v) => setEdit({ ...edit, password: v })} />
             <label className="check span2"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Can sign in</label>
           </div>
           {err && <p className="alert err">{err}</p>}
         </Modal>
       )}
 
-      {made && (
-        <Modal open onClose={() => setMade(null)} title={`Login for ${made.name}`} width={420}
-          footer={<><button className="btn" onClick={() => setMade(null)}>Done</button><button className="btn primary" onClick={copy}><Copy size={15} />Copy</button></>}>
-          <p>User ID: <b className="mono">{made.login}</b></p>
-          <p>Password: <b className="mono">{made.password}</b></p>
-          <p className="tiny muted">Give this to the user now. The password cannot be shown again, only changed.</p>
-        </Modal>
-      )}
+      {made && <LoginDetails made={made} onClose={() => setMade(null)} />}
     </div>
   );
 }

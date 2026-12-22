@@ -64,11 +64,11 @@ Admin → **Leads** keeps every WhatsApp, phone-call and walk-in enquiry in one 
 All data lives in Supabase (project `vdxesdobcoquszrssdam`). The app's public address and publishable key are in
 `src/data/supabase.ts` — they are safe in the browser because every table uses row level security.
 
-Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/spin360.sql`, `supabase/fast_load.sql`, `supabase/lead_desk.sql`, `supabase/users.sql`, `supabase/seed.sql`.
+Set-up of a fresh project (SQL Editor, in this order): `supabase/schema.sql`, `supabase/leads.sql`, `supabase/signup.sql`, `supabase/spin360.sql`, `supabase/fast_load.sql`, `supabase/lead_desk.sql`, `supabase/users.sql`, `supabase/staff_password.sql`, `supabase/seed.sql`.
 The first time the Super Admin signs in, the app loads the demo catalogue into the empty database.
 
 - **Staff** sign in with email + password (Supabase Auth). A login works only if its email is on the Staff & Roles list and active.
-  To add someone: add them on Staff & Roles, then in Supabase → Authentication → Users → Add user (same email, a password, "Auto confirm").
+  To add someone: Super Admin → Staff & Roles → Add staff, with an email and a password (no Supabase step needed). The same box changes a password.
 - **Users** see only their own leads. Super Admin or Admin → **Users** → *Create user* sets the ID and password (no Supabase step needed),
   then **Leads** → tick leads → *Transfer*. The limit is enforced in the database (`supabase/users.sql`), not just on the screen.
   A transferred lead leaves the previous user's list. Users cannot add, delete or transfer leads. Removing a user unassigns their leads.

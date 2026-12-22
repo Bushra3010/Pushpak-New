@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Check, X, Eye, EyeOff } from 'lucide-react';
 import { useDB, api, uid, useStaff, ROLE_LABEL, ROLE_PERMS, PERM_LABEL, type Perm } from '../data/store';
 import type { EnquiryType, Role, StaffUser } from '../data/types';
 import { ENQUIRY_TYPES } from './Leads';
 import { canSeeLeadPhones } from '../data/store';
 import { Modal, useToast, timeAgo } from '../components/ui';
+import { LoginDetails, PasswordField, type NewLogin } from './LoginDetails';
 
 const ROLES: Role[] = ['super_admin', 'admin', 'sub_admin'];
 
@@ -12,7 +13,17 @@ export default function Staff() {
   const db = useDB();
   const me = useStaff()!;
   const toast = useToast();
-  const [edit, setEdit] = useState<StaffUser | null>(null);
+  const [edit, setEditRow] = useState<StaffUser | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [made, setMade] = useState<NewLogin | null>(null);
+  const [logins, setLogins] = useState<string[] | null>(null);
+  const checkLogins = () => { api.staffWithLogin().then(setLogins, () => {}); };
+  useEffect(checkLogins, []);
+  const setEdit = (s: StaffUser | null) => { if (s?.id !== edit?.id) { setPassword(''); setErr(''); } setEditRow(s); };
+  // a login belongs to the email: with a new email a new password is needed
+  const hasLogin = !!edit && !!logins?.includes(edit.id) && db.staff.find((s) => s.id === edit.id)?.email.toLowerCase() === edit.email.trim().toLowerCase();
   const supers = db.staff.filter((s) => s.role === 'super_admin' && s.active).length;
 
   return (
@@ -33,7 +44,7 @@ export default function Staff() {
                 <td><span className={`role-pill r-${s.role}`}>{ROLE_LABEL[s.role]}</span></td>
                 <td>{s.leadTypes?.length ? s.leadTypes.join(', ') : <span className="muted">—</span>}</td>
                 <td>{canSeeLeadPhones(s) ? <span className="lt q-yes"><Eye size={13} />Can see</span> : <span className="lt q-no"><EyeOff size={13} />Hidden</span>}</td>
-                <td>{s.active ? <span className="badge st-active">active</span> : <span className="badge st-archived">disabled</span>}</td>
+                <td>{s.active ? <span className="badge st-active">active</span> : <span className="badge st-archived">disabled</span>}{logins && !logins.includes(s.id) && <small className="red">No password yet</small>}</td>
                 <td className="muted">{s.lastLoginAt ? timeAgo(s.lastLoginAt) : 'Never'}</td>
                 <td className="actions">
                   <button className="icon-btn" onClick={() => setEdit({ ...s })}><Pencil size={15} /></button>
@@ -63,18 +74,27 @@ export default function Staff() {
       {edit && (
         <Modal open onClose={() => setEdit(null)} title={edit.name ? `Edit · ${edit.name}` : 'Add staff'} width={520}
           footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button>
-            <button className="btn primary" onClick={async () => {
+            <button className="btn primary" disabled={busy} onClick={async () => {
               if (!edit.name.trim() || !/^\S+@\S+\.\S+$/.test(edit.email.trim())) { toast('Name and a valid email are required', 'warn'); return; }
               if (db.staff.some((x) => x.id !== edit.id && x.email.toLowerCase() === edit.email.toLowerCase())) { toast('Email already used', 'warn'); return; }
               const old = db.staff.find((x) => x.id === edit.id);
               if (old?.role === 'super_admin' && supers <= 1 && (edit.role !== 'super_admin' || !edit.active)) { toast('Keep at least one active Super Admin', 'warn'); return; }
-              await api.saveStaff(edit); toast('Staff saved'); setEdit(null);
-            }}>Save</button></>}>
+              if (password && password.length < 8) { setErr('The password must have at least 8 characters.'); return; }
+              setBusy(true); setErr('');
+              const rec = { ...edit, name: edit.name.trim(), email: edit.email.trim().toLowerCase() };
+              try {
+                await api.saveStaff(rec);
+                if (password) { await api.setStaffPassword(rec.id, password); setMade({ name: rec.name, login: rec.email, password }); }
+                toast('Staff saved'); setEdit(null); checkLogins();
+              } catch (e) { setErr((e as Error).message); }
+              setBusy(false);
+            }}>{busy ? 'Saving…' : 'Save'}</button></>}>
           <div className="form-grid">
             <label className="field span2"><span>Full name</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-            <label className="field"><span>Email (login)</span><input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></label>
+            <label className="field"><span>Email (login)</span><input value={edit.email} disabled={edit.id === me.id} autoCapitalize="none" onChange={(e) => setEdit({ ...edit, email: e.target.value })} />{edit.id === me.id && <small className="hint">You cannot change your own login email.</small>}</label>
             <label className="field"><span>Phone</span><input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
             <label className="field"><span>Role</span><select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
+            <PasswordField label={hasLogin ? 'New password' : 'Password'} value={password} placeholder={hasLogin ? 'Leave empty to keep the old one' : 'At least 8 characters'} onChange={setPassword} />
             <label className="check span2"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Account active</label>
           </div>
           <div className="lead-box" style={{ margin: '14px 0' }}>
@@ -92,10 +112,11 @@ export default function Staff() {
             {edit.role === 'super_admin' ? <small className="hint">A Super Admin always sees mobile numbers.</small>
               : edit.seeLeadPhones === false && <small className="hint">This person sees only the last 4 digits and cannot call or WhatsApp from the lead. They can still type the number when adding a new lead.</small>}
           </div>
-          <div className="note tiny">To let this person sign in, also create their login in Supabase: <b>Authentication → Users → Add user → Create new user</b>, with the same email, a password, and “Auto confirm user” ticked. Share the password with them privately.</div>
+          {err && <p className="alert err">{err}</p>}
           <p className="tiny muted">{ROLE_LABEL[edit.role]} can: {ROLE_PERMS[edit.role].map((p) => PERM_LABEL[p]).join(' · ')}</p>
         </Modal>
       )}
+      {made && <LoginDetails made={made} onClose={() => setMade(null)} />}
     </div>
   );
 }

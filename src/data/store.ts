@@ -383,7 +383,7 @@ export function followUpState(l: Lead): 'overdue' | 'today' | 'later' | null {
   return l.nextFollowUp < t ? 'overdue' : l.nextFollowUp === t ? 'today' : 'later';
 }
 
-const setupHint = (e: { code?: string; message: string }) => (e.code === 'PGRST202' ? 'User management is not switched on yet. Run supabase/users.sql in Supabase once, then try again.' : e.message);
+const setupHint = (e: { code?: string; message: string }, file = 'users.sql') => (e.code === 'PGRST202' ? `This is not switched on yet. Run supabase/${file} in Supabase once, then try again.` : isNetworkError(e) ? OFFLINE_TEXT : e.message);
 
 // ---------- API (swap for Supabase later) ----------
 export const api = {
@@ -567,6 +567,18 @@ export const api = {
     const exists = db.staff.some((x) => x.id === s.id);
     commit(log({ ...db, staff: exists ? db.staff.map((x) => (x.id === s.id ? s : x)) : [...db.staff, s] }, exists ? 'Staff updated' : 'Staff added', `${s.name} · ${ROLE_LABEL[s.role]}`));
     return delay(s);
+  },
+  /** Super Admin only: makes the login of a staff member, or changes its password. */
+  async setStaffPassword(id: string, password: string) {
+    await saving; // the staff row (and its email) must be in the database first
+    const { error } = await sb.rpc('set_staff_password', { p_id: id, p_password: password });
+    if (error) throw new Error(setupHint(error, 'staff_password.sql'));
+  },
+  /** Ids of staff who have a login; null when that cannot be told. */
+  async staffWithLogin(): Promise<string[] | null> {
+    await saving;
+    const { data } = await sb.rpc('staff_with_login');
+    return (data as string[] | null) ?? null;
   },
   async deleteStaff(id: string) {
     const s = db.staff.find((x) => x.id === id);

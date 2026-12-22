@@ -12,7 +12,7 @@ import type {
   Product, Role, Settings, Share, StaffUser, Lead, LeadNote, EnquiryType,
 } from './types';
 
-import { sb } from './supabase';
+import { sb, AUTH_KEY, OFFLINE_TEXT, isNetworkError } from './supabase';
 
 /**
  * DATA LAYER (Supabase).
@@ -118,6 +118,8 @@ async function fetchStaffDB(): Promise<DB> {
     next.leads = next.leads.map(normLead);
     return next;
   }
+  if (!error) return next; // signed in, but not on the staff list
+  if (error.code !== 'PGRST202') throw error; // only a missing function (older database) is worth the slow way below
   const [lists, settings] = await Promise.all([
     Promise.all(TABLES.map(rowsOf)),
     sb.from('settings').select('data').eq('id', 1).maybeSingle(),
@@ -129,17 +131,24 @@ async function fetchStaffDB(): Promise<DB> {
 }
 
 let commits = 0;
+let leaving: Promise<void> = Promise.resolve(); // a sign-out still on its way to the server
 async function loadStaff() {
   // show the last data straight away (same person, same device), then bring it up to date.
   // This comes before the sign-in check, which can need a trip to the server (slow on a phone) when the saved sign-in has to be renewed.
   const cached = readCache<{ email: string; db: DB }>(STAFF_CACHE);
-  const savedLogin = readCache<{ user?: { email?: string } }>('pushpak-staff-auth')?.user?.email;
+  const savedLogin = readCache<{ user?: { email?: string } }>(AUTH_KEY)?.user?.email;
   if (status.mode !== 'staff' && savedLogin && cached?.email === savedLogin && cached.db?.staff?.length) {
     authEmail = savedLogin;
     db = { ...cached.db, leads: (cached.db.leads ?? []).map(normLead) };
     setStatus({ mode: 'staff', ready: true, error: '' });
   }
-  const { data: { session } } = await sb.auth.getSession();
+  await leaving;
+  const { data: { session }, error: authError } = await sb.auth.getSession();
+  if (!session && isNetworkError(authError) && localStorage.getItem(AUTH_KEY)) {
+    // still signed in, the sign-in just could not be renewed on this connection: do not throw the person out
+    if (!db.staff.length) setStatus({ mode: 'staff', ready: true, error: OFFLINE_TEXT });
+    return;
+  }
   authEmail = session?.user.email ?? null;
   if (!session) { db = emptyDB(); setStatus({ mode: 'staff', ready: true, error: '' }); return; }
   if (status.mode !== 'staff' && cached?.email === authEmail && cached.db?.staff?.length) {
@@ -162,7 +171,7 @@ async function loadStaff() {
     await seedIfEmpty();
   } catch (e) {
     if (db.staff.length) return; // keep showing the saved copy; it refreshes on the next visit
-    setStatus({ ready: true, error: (e as Error).message });
+    setStatus({ ready: true, error: isNetworkError(e as Error) ? OFFLINE_TEXT : (e as Error).message });
   }
 }
 
@@ -380,16 +389,33 @@ const setupHint = (e: { code?: string; message: string }) => (e.code === 'PGRST2
 export const api = {
   // staff sign-in (Supabase Auth)
   async staffLogin(email: string, password: string) {
+    await leaving; // otherwise a slow sign-out would end the new session
     const { data, error } = await sb.auth.signInWithPassword({ email: loginEmail(email), password });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong ID or password' : error.message);
+    if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong ID or password' : isNetworkError(error) ? OFFLINE_TEXT : error.message);
+    // a failed load must not look like a disabled account
+    let fresh: DB;
+    try { fresh = await fetchStaffDB(); } catch (e) { throw new Error(isNetworkError(e as Error) ? OFFLINE_TEXT : (e as Error).message); }
     authEmail = data.user.email ?? null;
-    await loadStaff();
+    db = fresh;
+    loadedAt = Date.now();
+    setStatus({ mode: 'staff', ready: true, error: '' });
     const s = currentStaff();
     if (!s) { await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); throw new Error('This login is disabled or not on the staff list. Ask the Admin.'); }
     commit(log(db, 'Signed in', ROLE_LABEL[s.role], s.name));
+    seedIfEmpty();
     return s;
   },
-  async staffLogout() { localStorage.removeItem(STAFF_CACHE); await sb.auth.signOut(); authEmail = null; db = emptyDB(); notify(); },
+  async staffLogout() {
+    // leave the screen at once; telling the server can take its time
+    clearTimeout(cacheTimer);
+    localStorage.removeItem(STAFF_CACHE);
+    authEmail = null; db = emptyDB(); notify();
+    leaving = saving.then(async () => {
+      const { error } = await sb.auth.signOut();
+      if (error) localStorage.removeItem(AUTH_KEY); // server not reached: still sign out on this device
+    }).catch(() => localStorage.removeItem(AUTH_KEY));
+    await leaving;
+  },
 
   // customer sign-in with mobile number only; a new number becomes a customer (and a lead) in the database
   async customerLogin(phone: string, name = '', type: CustomerType = 'Consumer') {

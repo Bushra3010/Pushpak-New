@@ -33,6 +33,7 @@ export default function ProductForm() {
   const [tagInput, setTagInput] = useState('');
   const [activeImg, setActiveImg] = useState(0);
   const [stockOpen, setStockOpen] = useState(false);
+  const [newBrand, setNewBrand] = useState<string | null>(null); // null = the box is closed
   const fileRef = useRef<HTMLInputElement>(null);
   const staff = useStaff();
   const [share, setShare] = useState<SharePreset | null>(null);
@@ -78,9 +79,25 @@ export default function ProductForm() {
     if (list.length) toast(`${list.length} photo(s) added`);
   };
 
+  const canBrand = can('brands.manage', staff);
+  const addBrand = async () => {
+    const n = newBrand?.trim();
+    if (!n) return;
+    const same = db.brands.find((b) => b.name.toLowerCase() === n.toLowerCase());
+    set('brand', same?.name ?? n);
+    setNewBrand(null);
+    if (same) { toast(`Brand “${same.name}” already exists, selected it`); return; }
+    await api.addBrand(n);
+    toast(`Brand “${n}” added`);
+  };
+
   const save = async (status?: Product['status']) => {
     setTouched(true);
-    if (!valid) { toast('Please fix the highlighted fields', 'warn'); return; }
+    if (!valid) {
+      toast('Not saved. Some details are missing.', 'warn');
+      setTimeout(() => document.querySelector('.form-main .err')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      return;
+    }
     setSaving(true);
     const rec = await api.saveProduct({ ...p, sku: p.sku.trim().toUpperCase(), status: status ?? p.status });
     setSaving(false);
@@ -103,6 +120,10 @@ export default function ProductForm() {
           <button className="btn primary" onClick={() => save()} disabled={saving || !canEdit}><Save size={15} />{saving ? 'Saving…' : 'Save item'}</button>
         </div>
       </div>
+
+      {touched && !valid && (
+        <div className="alert err" role="alert"><AlertTriangle size={16} /><span><b>Not saved yet.</b> {Object.values(errors).join(' · ')}</span></div>
+      )}
 
       {(dup.similar.length > 0) && (
         <div className="alert warn"><AlertTriangle size={16} />
@@ -129,10 +150,22 @@ export default function ProductForm() {
                   <input className="mono" value={p.sku} onChange={(e) => { setAutoSku(false); set('sku', e.target.value.toUpperCase()); }} placeholder="AC-CAP-001" />
                   <button type="button" className={`btn sm ${autoSku ? 'primary' : ''}`} title="Auto-generate" onClick={() => { setAutoSku(true); if (p.categoryId && p.subcategory) set('sku', suggestSku(db, p.categoryId, p.subcategory)); }}><Wand2 size={14} />Auto</button>
                 </div>{err('sku') ?? (dup.skuTaken ? null : <small className="hint">Format: CATEGORY-SUB-NNN, unique</small>)}</label>
-              <label className="field"><span>Brand *</span>
-                <select value={p.brand} onChange={(e) => set('brand', e.target.value)}>
-                  <option value="">Select…</option>{db.brands.map((b) => <option key={b.id}>{b.name}</option>)}
-                </select>{err('brand')}</label>
+              <div className="field"><span>Brand *</span>
+                {newBrand === null ? (
+                  <div className="input-group">
+                    <select aria-label="Brand" value={p.brand} onChange={(e) => set('brand', e.target.value)}>
+                      <option value="">Select…</option>{db.brands.map((b) => <option key={b.id}>{b.name}</option>)}
+                    </select>
+                    {canBrand && <button type="button" className="btn sm" onClick={() => setNewBrand('')}><Plus size={14} />New brand</button>}
+                  </div>
+                ) : (
+                  <div className="input-group">
+                    <input autoFocus aria-label="New brand name" value={newBrand} placeholder="Brand name" onChange={(e) => setNewBrand(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addBrand(); } if (e.key === 'Escape') setNewBrand(null); }} />
+                    <button type="button" className="btn sm primary" disabled={!newBrand.trim()} onClick={addBrand}>Add</button>
+                    <button type="button" className="btn sm" onClick={() => setNewBrand(null)}>Cancel</button>
+                  </div>
+                )}{err('brand')}</div>
               <label className="field"><span>Model / Part reference</span><input value={p.modelRef} onChange={(e) => set('modelRef', e.target.value)} placeholder="e.g. 450 VAC" /></label>
               <label className="field"><span>Status</span>
                 <select value={p.status} onChange={(e) => set('status', e.target.value as Product['status'])}><option value="active">Active (visible in catalogue)</option><option value="draft">Draft (hidden)</option><option value="archived">Archived</option></select></label>

@@ -204,7 +204,7 @@ a.kpi:hover { border-color: #cbd5e1; transform: translateY(-1px); }
 .field > span { font-size: 14.5px; font-weight: 600; color: var(--ink-2); }
 .field .err { font-style: normal; color: var(--red); font-size: 14.5px; }
 .field .hint { color: var(--muted); font-size: 14px; }
-.input-group { display: flex; gap: 6px; } .input-group input { flex: 1; }
+.input-group { display: flex; gap: 6px; } .input-group input, .input-group select { flex: 1; min-width: 0; } .input-group .btn { flex: none; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 15.5px; padding: 6px 0; }
 .tags-input { display: flex; flex-wrap: wrap; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 5px; }
 .tags-input input { border: 0; flex: 1; min-width: 160px; height: 26px; box-shadow: none !important; }

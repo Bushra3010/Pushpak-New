@@ -252,7 +252,7 @@ export default function ProductForm() {
               <label className="check span3"><input type="checkbox" checked={p.priceOnRequest} onChange={(e) => set('priceOnRequest', e.target.checked)} /> Price on request (hide price, customer must enquire)</label>
             </div>
             {canCost && p.costPrice != null && p.sellingPrice != null && !p.priceOnRequest && p.sellingPrice > 0 && (
-              <p className="tiny muted">Margin: <b>{inr(p.sellingPrice - p.costPrice)}</b> ({Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100)}%)</p>
+              <p className="tiny muted">{p.sellingPrice < p.costPrice ? 'Loss' : 'Profit'} per {p.unit === 'pcs' ? 'piece' : p.unit}: <b>{inr(Math.abs(p.sellingPrice - p.costPrice))}</b>{p.costPrice > 0 && <> · <b>{Math.round((Math.abs(p.sellingPrice - p.costPrice) / p.costPrice) * 100)}%</b> on cost price</>} · {Math.round((Math.abs(p.sellingPrice - p.costPrice) / p.sellingPrice) * 100)}% of selling price</p>
             )}
           </section>
         </div>

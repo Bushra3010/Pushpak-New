@@ -3,9 +3,10 @@ import type { ClipboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Search, Phone, MessageCircle, Target, CalendarClock, FileCheck2, FileX2, Trash2, Clock, Download, Globe, Paperclip, FileText, X, Trophy, Layers, EyeOff, Flag, ArrowRightLeft } from 'lucide-react';
 import { useDB, api, can, useStaff, uid, isLeadOpen, leadAgeDays, followUpState, todayStr, LEAD_STATUS, canSeeLeadPhones, maskPhone, assigneeFor } from '../data/store';
-import type { EnquiryType, Lead, LeadFile, LeadPriority, LeadSource, LeadStatus } from '../data/types';
+import type { DB, EnquiryType, Lead, LeadFile, LeadPriority, LeadSource, LeadStatus } from '../data/types';
 import { uploadLeadFile, leadFileUrls, removeLeadFiles, isImage, fileSize, LEAD_FILE_ACCEPT, LEAD_FILE_MAX_MB } from '../data/leadFiles';
 import { Modal, Empty, useToast, inr, fmtDate, timeAgo } from '../components/ui';
+import { PickOrAdd } from './PickOrAdd';
 
 export { LEAD_STATUS };
 const STATUSES = Object.keys(LEAD_STATUS) as LeadStatus[];
@@ -13,6 +14,9 @@ const SOURCES: LeadSource[] = ['WhatsApp', 'Phone call', 'Walk-in', 'Google Sear
 export const LEAD_CATEGORIES = ['Individual / Home Customer', 'Technician', 'HVAC Contractor', 'Dealer / Retailer', 'Corporate / Commercial', 'Facility Management', 'Other'];
 export const ENQUIRY_TYPES: EnquiryType[] = ['Spare Parts', 'Air Conditioner (AC)', 'Service / Repair', 'Installation', 'Other Enquiry'];
 const PRODUCT_CATEGORIES = ['Air Conditioner', 'Refrigerator', 'Washing Machine', 'Microwave Oven', 'RO Water Purifier', 'Geyser', 'Kitchen Chimney', 'Commercial Refrigeration', 'Multiple Products', 'Other'];
+/** The usual choices, then the ones staff added themselves (they live on the leads that use them). */
+const usedOptions = (usual: string[], used: (string | undefined)[]) => [...new Set([...usual, ...used.filter((x): x is string => !!x).sort()])];
+export const enquiryTypes = (d: DB) => usedOptions(ENQUIRY_TYPES, [...d.leads.map((x) => x.enquiryType), ...d.staff.flatMap((x) => x.leadTypes ?? [])]);
 const PRIORITIES: LeadPriority[] = ['Normal', 'High', 'Urgent'];
 
 type Filter = 'open' | 'due' | 'noquote' | 'quoted' | 'won' | 'lost' | 'all';
@@ -29,6 +33,11 @@ const FILTERS: { v: Filter; l: string }[] = [
   { v: 'won', l: 'Won' }, { v: 'lost', l: 'Lost' }, { v: 'all', l: 'All leads' },
 ];
 
+/** What was typed or pasted (+91 90591 71393, 090591-71393, ९०५९…) as plain digits without the country code. Extra digits stay visible, never cut off. */
+const cleanMobile = (v: string) => {
+  const d = v.replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 0x966)).replace(/\D/g, '').replace(/^0+/, '');
+  return d.length === 12 && d.startsWith('91') ? d.slice(2) : d;
+};
 const digits = (p: string) => p.replace(/\D/g, '').slice(-10);
 export const waTo = (phone: string, text = '') => `https://wa.me/91${digits(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 const addDays = (n: number) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -143,7 +152,7 @@ export default function Leads() {
         <div className="toolbar">
           <div className="search grow"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={seePhones ? 'Search name, mobile, lead no., requirement' : 'Search name, lead no., requirement'} /></div>
           <select value={st} onChange={(e) => setSt(e.target.value)} aria-label="Lead status"><option value="">All statuses</option>{STATUSES.map((x) => <option key={x} value={x}>{LEAD_STATUS[x]}</option>)}</select>
-          <select value={typ} onChange={(e) => setTyp(e.target.value)} aria-label="Enquiry type"><option value="">All enquiry types</option>{ENQUIRY_TYPES.map((x) => <option key={x}>{x}</option>)}</select>
+          <select value={typ} onChange={(e) => setTyp(e.target.value)} aria-label="Enquiry type"><option value="">All enquiry types</option>{enquiryTypes(db).map((x) => <option key={x}>{x}</option>)}</select>
           {canTransfer && <select value={who} onChange={(e) => { const v = e.target.value; if (v) sp.set('who', v); else sp.delete('who'); setSp(sp, { replace: true }); }} aria-label="Assigned to">
             <option value="">Everyone's leads</option><option value="-">Unassigned</option><option value={staff.name}>My leads</option>{people.filter((n) => n !== staff.name).map((n) => <option key={n}>{n}</option>)}</select>}
         </div>
@@ -244,6 +253,8 @@ export function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }
   const removed = useRef<LeadFile[]>([]); // taken off, deleted from storage when saved
   const set = <K extends keyof Lead>(k: K, v: Lead[K]) => setL((x) => ({ ...x, [k]: v }));
   const files = l.files ?? [];
+  const mobile = cleanMobile(l.phone);
+  const canAdd = can('leads.transfer', staff);
 
   // same mobile already known → offer the saved details
   const known = useMemo(() => {
@@ -285,12 +296,12 @@ export function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }
 
   const save = async () => {
     if (busy) return;
-    if (!hidePhone && l.phone.replace(/\D/g, '').length < 10) { setErr('Enter the 10-digit mobile number.'); return; }
+    if (!hidePhone && mobile.length !== 10) { setErr(`The mobile number must have 10 digits. This one has ${mobile.length}.`); return; }
     if (!l.name.trim()) { setErr('Enter the customer / company name.'); return; }
     if (!l.enquiryType) { setErr('Choose the enquiry type.'); return; }
     if (!l.requirement.trim()) { setErr('Write the customer requirement.'); return; }
     const status = l.status === 'new' && !isNew && note.trim() ? 'contacted' : l.status;
-    const rec = await api.saveLead({ ...l, name: l.name.trim(), phone: hidePhone ? l.phone : digits(l.phone), status }, note);
+    const rec = await api.saveLead({ ...l, name: l.name.trim(), phone: hidePhone ? l.phone : mobile, status }, note);
     removeLeadFiles(removed.current);
     toast(isNew ? `${rec.number} added${rec.assignedTo ? ` · assigned to ${rec.assignedTo}` : ''}` : `${rec.number} saved`);
     onClose();
@@ -320,16 +331,16 @@ export function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }
             <label className="field span2"><span>Mobile number *</span>
               {hidePhone
                 ? <div className="phone-in hidden"><EyeOff size={15} /><b>{maskPhone(l.phone)}</b><small className="muted">Mobile numbers are hidden for your login</small></div>
-                : <div className="phone-in"><i>+91</i><input value={l.phone} inputMode="tel" maxLength={14} autoFocus={isNew} onChange={(e) => set('phone', e.target.value)} placeholder="10-digit mobile number" />
+                : <div className="phone-in"><i>+91</i><input value={mobile} inputMode="tel" autoFocus={isNew} onChange={(e) => set('phone', cleanMobile(e.target.value))} placeholder="10-digit mobile number" />
                     {!isNew && digits(l.phone).length === 10 && <>
                       <a className="icon-btn" href={`tel:${digits(l.phone)}`} title="Call"><Phone size={16} /></a>
                       <a className="icon-btn wa-ic" href={waTo(l.phone, `Hello ${l.name}, this is ${db.settings.companyName} regarding your enquiry: ${l.requirement}`)} target="_blank" rel="noreferrer" title="WhatsApp"><MessageCircle size={16} /></a></>}
                   </div>}
+              {!hidePhone && mobile.length > 0 && mobile.length !== 10 && <small className={mobile.length > 10 ? 'err' : 'hint'}>{mobile.length > 10 ? `${mobile.length} digits, a mobile number has 10. Please check.` : `${mobile.length} of 10 digits`}</small>}
               {known && <small className="hint known">Existing customer: <b>{known.name}</b>{known.count ? ` · ${known.count} earlier lead${known.count === 1 ? '' : 's'}${known.open ? ` (${known.open} still open)` : ''}` : ' · has catalogue access'}</small>}
             </label>
             <label className="field span2"><span>Customer / company name *</span><input value={l.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter full name" /></label>
-            <label className="field"><span>Customer category</span><select value={l.customerType} onChange={(e) => set('customerType', e.target.value)}>
-              <option value="">Select</option>{[...new Set([...LEAD_CATEGORIES, l.customerType].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></label>
+            <PickOrAdd label="Customer category" value={l.customerType} options={usedOptions(LEAD_CATEGORIES, db.leads.map((x) => x.customerType))} canAdd={canAdd} onChange={(v) => set('customerType', v)} />
             <label className="field"><span>Area / city</span><input value={l.city} onChange={(e) => set('city', e.target.value)} placeholder="e.g. Kilpauk" /></label>
           </div>
         </section>
@@ -337,10 +348,8 @@ export function LeadModal({ lead, onClose }: { lead: Lead; onClose: () => void }
         <section className="lead-sec">
           <h4>Enquiry details</h4>
           <div className="form-grid">
-            <label className="field"><span>Enquiry type *</span><select value={l.enquiryType ?? ''} onChange={(e) => setType(e.target.value as EnquiryType | '')}>
-              <option value="">Select</option>{ENQUIRY_TYPES.map((s) => <option key={s}>{s}</option>)}</select></label>
-            <label className="field"><span>Product category</span><select value={l.productCategory ?? ''} onChange={(e) => set('productCategory', e.target.value)}>
-              <option value="">Select</option>{PRODUCT_CATEGORIES.map((s) => <option key={s}>{s}</option>)}</select></label>
+            <PickOrAdd label="Enquiry type *" value={l.enquiryType ?? ''} options={enquiryTypes(db)} canAdd={canAdd} onChange={setType} />
+            <PickOrAdd label="Product category" value={l.productCategory ?? ''} options={usedOptions(PRODUCT_CATEGORIES, db.leads.map((x) => x.productCategory))} canAdd={canAdd} onChange={(v) => set('productCategory', v)} />
             <label className="field span2"><span>Customer requirement *</span><textarea rows={3} value={l.requirement} onChange={(e) => set('requirement', e.target.value)} placeholder="What does the customer need? Paste the WhatsApp message here." /></label>
             <LeadFiles files={files} busy={busy} onAdd={addFiles} onRemove={removeFile} />
             <label className="field"><span>Lead source *</span><select value={l.source} onChange={(e) => set('source', e.target.value as LeadSource)}>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select></label>

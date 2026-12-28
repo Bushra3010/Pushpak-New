@@ -132,7 +132,7 @@ export interface Enquiry {
 /** new → contacted → confirmed → quoted → awaiting are "open"; won / lost are "closed". */
 export type LeadStatus = 'new' | 'contacted' | 'confirmed' | 'quoted' | 'awaiting' | 'won' | 'lost';
 export type LeadSource = 'WhatsApp' | 'Phone call' | 'Walk-in' | 'Google Search / Maps' | 'Instagram' | 'Facebook' | 'Website enquiry' | 'Website form' | 'Website sign-up' | 'Reference' | 'Other';
-export type EnquiryType = 'Spare Parts' | 'Air Conditioner (AC)' | 'Service / Repair' | 'Installation' | 'Other Enquiry';
+export type EnquiryType = string; // the usual ones are in ENQUIRY_TYPES (admin/Leads.tsx); staff can add more on a lead
 export type LeadPriority = 'Normal' | 'High' | 'Urgent';
 
 export interface LeadNote { id: string; at: string; by: string; text: string }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Check, X, Eye, EyeOff } from 'lucide-react';
 import { useDB, api, uid, useStaff, ROLE_LABEL, ROLE_PERMS, PERM_LABEL, type Perm } from '../data/store';
 import type { EnquiryType, Role, StaffUser } from '../data/types';
-import { ENQUIRY_TYPES } from './Leads';
+import { enquiryTypes } from './Leads';
 import { canSeeLeadPhones } from '../data/store';
 import { Modal, useToast, timeAgo } from '../components/ui';
 import { LoginDetails, PasswordField, type NewLogin } from './LoginDetails';
@@ -101,7 +101,7 @@ export default function Staff() {
             <span className="lb-t">Leads</span>
             <div className="field"><span>Gets new leads for</span>
               <div className="chips">
-                {ENQUIRY_TYPES.map((t) => { const on = edit.leadTypes?.includes(t) ?? false; return (
+                {enquiryTypes(db).map((t) => { const on = edit.leadTypes?.includes(t) ?? false; return (
                   <button type="button" key={t} className={`chip ${on ? 'on' : ''}`}
                     onClick={() => setEdit({ ...edit, leadTypes: on ? edit.leadTypes!.filter((x) => x !== t) : [...(edit.leadTypes ?? []), t] as EnquiryType[] })}>{t}</button>); })}
               </div>

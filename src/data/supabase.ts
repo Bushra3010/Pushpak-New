@@ -6,6 +6,30 @@ export const SUPABASE_URL = 'https://vdxesdobcoquszrssdam.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_oDTAgEVHs8RNgfsrhR5grQ_RZeMVXed';
 export const AUTH_KEY = 'pushpak-staff-auth';
 
+// ---------- two ways to the server ----------
+// Some internet providers block supabase.co while everything else works. The website on Cloudflare can pass the
+// requests on under its own address (public/_worker.js). If one way fails, the other is used from then on.
+const SITE = 'https://pushpak-parts-catalogue.pages.dev';
+const onSite = /(^|\.)pushpak-parts-catalogue\.pages\.dev$/.test(location.hostname);
+const RELAY_URL = `${onSite ? location.origin : SITE}/sb`;
+const ROUTE_KEY = 'pushpak-route';
+let relay = (localStorage.getItem(ROUTE_KEY) ?? (onSite ? 'relay' : 'direct')) === 'relay';
+const keepRoute = () => { try { localStorage.setItem(ROUTE_KEY, relay ? 'relay' : 'direct'); } catch { /* storage full: decided again next time */ } };
+/** The address to load a stored photo or file from, on the way that works here. Never save the result. */
+export const servedUrl = (url: string) => (relay && url.startsWith(SUPABASE_URL) ? RELAY_URL + url.slice(SUPABASE_URL.length) : url);
+/** One request on the current way. After a network failure the next request takes the other way. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  const used = relay;
+  try {
+    const res = await fetch(servedUrl(url), init);
+    if (used && !res.headers.has('x-pushpak-relay')) throw new TypeError('Failed to fetch (relay)');
+    return res;
+  } catch (e) {
+    if (relay === used) { relay = !used; keepRoute(); }
+    throw e;
+  }
+}
+
 /** Requests that are safe to send twice: reading data, and signing in with a password. */
 const canRepeat = (url: string, method: string) =>
   method === 'GET' || /\/rpc\/(admin_data|catalogue_data)$/.test(url) || /\/token\?grant_type=password/.test(url);
@@ -16,7 +40,7 @@ const canRepeat = (url: string, method: string) =>
  */
 async function steadyFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  if (url.includes('/storage/')) return fetch(input, init); // photo uploads may rightly take long
+  if (url.includes('/storage/')) return send(url, init); // photo uploads may rightly take long
   const repeat = canRepeat(url, (init.method ?? 'GET').toUpperCase());
   const tries = repeat ? 3 : 1;
   for (let n = 1; ; n++) {
@@ -26,7 +50,7 @@ async function steadyFetch(input: RequestInfo | URL, init: RequestInit = {}): Pr
     init.signal?.addEventListener('abort', stop);
     const timer = setTimeout(stop, repeat ? 8000 : 20000);
     try {
-      const res = await fetch(input, { ...init, signal: ctl.signal });
+      const res = await send(url, { ...init, signal: ctl.signal });
       // read the answer inside the time limit too: the connection can also die half-way through
       const body = res.status === 204 || res.status === 304 ? null : await res.arrayBuffer();
       return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });

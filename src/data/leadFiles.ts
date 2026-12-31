@@ -1,4 +1,4 @@
-import { sb } from './supabase';
+import { sb, servedUrl } from './supabase';
 import { uid } from './store';
 import type { LeadFile } from './types';
 
@@ -44,7 +44,7 @@ export async function leadFileUrls(files: LeadFile[]): Promise<Record<string, st
   if (!files.length) return {};
   const { data } = await sb.storage.from(BUCKET).createSignedUrls(files.map((f) => f.path), 3600);
   const out: Record<string, string> = {};
-  (data ?? []).forEach((d, i) => { if (d.signedUrl) out[files[i].id] = d.signedUrl; });
+  (data ?? []).forEach((d, i) => { if (d.signedUrl) out[files[i].id] = servedUrl(d.signedUrl); });
   return out;
 }
 

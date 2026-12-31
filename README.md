@@ -90,3 +90,8 @@ Customers drag to turn the part, zoom, or let it spin. Items without 360° photo
   `CLOUDFLARE=true npm run build && npx wrangler pages deploy dist --project-name pushpak-parts-catalogue --branch main`
   (`public/_headers` makes the APK download as a file.)
 - **GitHub Pages** (https://bushra3010.github.io/Pushpak-New/) deploys automatically on every push to `main`.
+
+## When supabase.co is blocked
+Some Indian internet providers have blocked `supabase.co`. The Cloudflare site therefore also passes requests on under its own
+address, `/sb/*` (`public/_worker.js`, `public/_routes.json`). The app switches between the two ways by itself (`src/data/supabase.ts`).
+Both files must be part of every upload to Cloudflare Pages; the build puts them in `dist`.

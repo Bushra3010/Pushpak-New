@@ -1,3 +1,4 @@
+import { servedUrl } from '../data/supabase';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pause, Play, RotateCw, X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -11,7 +12,7 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
  * Without frames: the part's schematic on a turntable, so every item can still be turned around.
  */
 export function Spin360({ p, category, height }: { p: Product; category?: Category; height?: number }) {
-  const frames = p.spin360?.frames ?? [];
+  const frames = (p.spin360?.frames ?? []).map(servedUrl);
   const real = frames.length > 0;
   const n = real ? frames.length : 72; // schematic: 5° steps
   const [idx, setIdx] = useState(0);

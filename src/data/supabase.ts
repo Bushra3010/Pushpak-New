@@ -34,13 +34,22 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 const canRepeat = (url: string, method: string) =>
   method === 'GET' || /\/rpc\/(admin_data|catalogue_data)$/.test(url) || /\/token\?grant_type=password/.test(url);
 
+/** Item photos travel inside the data, so one answer can be many MB. Tells the loading screen how far it is. */
+export const LOADING_EVENT = 'pushpak-loading';
+const IDLE = 20000; // give up only when nothing at all arrives for this long
+
 /**
  * On a weak connection a request can hang without ever failing, and the screen then waits forever.
- * So: give up after a while, and try again by itself where that is safe. Anything else that saves is sent only once.
+ * So: give up when it stands still, and try again by itself where that is safe. Anything else that saves is sent only once.
+ * A slow download that keeps moving is never cut off.
  */
 async function steadyFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  if (url.includes('/storage/')) return send(url, init); // photo uploads may rightly take long
+  if (url.includes('/storage/')) { // photo uploads may rightly take long, but not forever
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 120000);
+    try { return await send(url, { ...init, signal: ctl.signal }); } finally { clearTimeout(timer); }
+  }
   const repeat = canRepeat(url, (init.method ?? 'GET').toUpperCase());
   const tries = repeat ? 3 : 1;
   for (let n = 1; ; n++) {
@@ -48,11 +57,26 @@ async function steadyFetch(input: RequestInfo | URL, init: RequestInit = {}): Pr
     const stop = () => ctl.abort();
     if (init.signal?.aborted) stop();
     init.signal?.addEventListener('abort', stop);
-    const timer = setTimeout(stop, repeat ? 8000 : 20000);
+    // signing in gets a quick answer; the data takes longer to prepare, and saving may first have to send photos
+    let timer = setTimeout(stop, url.includes('/token?') ? (repeat ? 8000 : 20000) : repeat ? IDLE : 90000);
     try {
       const res = await send(url, { ...init, signal: ctl.signal });
-      // read the answer inside the time limit too: the connection can also die half-way through
-      const body = res.status === 204 || res.status === 304 ? null : await res.arrayBuffer();
+      // the connection can also die half-way through the answer
+      let body: Blob | null = null;
+      if (res.body && res.status !== 204 && res.status !== 304) {
+        const parts: BlobPart[] = [];
+        let size = 0;
+        for (const reader = res.body.getReader(); ;) {
+          clearTimeout(timer);
+          timer = setTimeout(stop, IDLE);
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value);
+          size += value.length;
+          if (size > 500_000) window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: size }));
+        }
+        body = new Blob(parts);
+      }
       return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
     } catch (e) {
       if (n >= tries || init.signal?.aborted) throw new TypeError(`Failed to fetch (${(e as Error).name})`);

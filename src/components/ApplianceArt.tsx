@@ -1,3 +1,4 @@
+import { servedUrl } from '../data/supabase';
 import { AirVent, Refrigerator, WashingMachine, Microwave, Spool, Cylinder, Wrench, Package } from 'lucide-react';
 import type { Category } from '../data/types';
 
@@ -22,7 +23,7 @@ export function categoryLabel(c: Category) {
 
 /** Category cover: uploaded photo if any, otherwise a clean appliance illustration. */
 export function CategoryCover({ c }: { c: Category }) {
-  if (c.image) return <img className="cat-cover" src={c.image} alt={c.name} draggable={false} />;
+  if (c.image) return <img className="cat-cover" src={servedUrl(c.image)} alt={c.name} draggable={false} />;
   const kind = artFor(c);
   return <div className="cat-cover art" style={{ ['--c' as string]: c.color }}><svg viewBox="0 0 240 160" aria-label={c.name}><Art kind={kind} /></svg></div>;
 }

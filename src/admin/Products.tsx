@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, Download, Plus, Pencil, Trash2, Copy, ArrowLeftRight, Archive, CheckCircle, PackageSearch, LayoutGrid, List, Share2 } from 'lucide-react';
-import { useDB, api, stockState, categoryOf, suggestSku, uid, searchText, specList, can, useStaff } from '../data/store';
+import { useDB, api, stockState, categoryOf, suggestSku, uid, searchText, specList, can, useStaff, photoStep } from '../data/store';
 import { ShareModal, type SharePreset } from './ShareModal';
 import type { MovementType, Product } from '../data/types';
 import { Modal, StockBadge, StatusBadge, Empty, useToast, inr, fmtDate } from '../components/ui';
@@ -110,6 +110,8 @@ export default function Products() {
           <Link to="/admin/products/new" className="btn primary"><Plus size={15} />New item</Link>
         </div>
       </div>
+
+      {photoStep && <p className="muted tiny">Moving photos to storage: {photoStep} items. You can keep working, just leave the app open.</p>}
 
       <div className="tabs">
         <button className={!stock ? 'on' : ''} onClick={() => setParam('stock', '')}>All items <em>{counts.all}</em></button>

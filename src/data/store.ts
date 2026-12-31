@@ -13,6 +13,7 @@ import type {
 } from './types';
 
 import { sb, AUTH_KEY, OFFLINE_TEXT, isNetworkError } from './supabase';
+import { inlineCount, isInline, photoOpens, storeItemPhotos, storePhoto } from './photos';
 
 /**
  * DATA LAYER (Supabase).
@@ -169,10 +170,24 @@ async function loadStaff() {
     setStatus({ mode: 'staff', ready: true, error: '' });
     writeCache(STAFF_CACHE, { email: authEmail, db });
     await seedIfEmpty();
+    void autoMovePhotos();
   } catch (e) {
     if (db.staff.length) return; // keep showing the saved copy; it refreshes on the next visit
     setStatus({ ready: true, error: isNetworkError(e as Error) ? OFFLINE_TEXT : (e as Error).message });
   }
+}
+
+/** Photos still inside the item data go to storage by themselves, in the background, when a Super Admin or Admin opens the app. */
+let moving = false;
+let lastTry = 0;
+export let photoStep = ''; // shown in Item Master while it runs
+async function autoMovePhotos() {
+  if (moving || Date.now() - lastTry < 60000 || !can('products.delete') || !db.products.some(inlineCount)) return;
+  moving = true;
+  try { await api.movePhotos((done, total) => { photoStep = `${done} of ${total}`; notify(); }); } catch { /* tried again on the next visit */ }
+  moving = false; lastTry = Date.now(); photoStep = '';
+  db = { ...db };
+  notify();
 }
 
 /** First sign-in of the Super Admin on an empty database: load the demo catalogue so there is something to see. */
@@ -444,7 +459,12 @@ export const api = {
   },
 
   // products
-  async saveProduct(p: Product): Promise<Product> {
+  async saveProduct(input: Product): Promise<Product> {
+    let p = input;
+    // new photos go to storage first; if that fails they are saved inside the item, so nothing is lost (movePhotos picks them up later)
+    if (status.mode === 'staff' && inlineCount(p)) {
+      try { const at = await storeItemPhotos(p); p = { ...p, images: p.images.map((x) => (at[x.id] ? { ...x, src: at[x.id] } : x)) }; } catch { /* see above */ }
+    }
     const exists = db.products.some((x) => x.id === p.id);
     const rec = { ...p, updatedAt: nowISO(), createdAt: exists ? p.createdAt : nowISO() };
     let next: DB = { ...db, products: exists ? db.products.map((x) => (x.id === p.id ? rec : x)) : [rec, ...db.products] };
@@ -454,6 +474,34 @@ export const api = {
     next = log(next, exists ? 'Product edited' : 'Product created', `${rec.sku} · ${rec.name}`);
     commit(next);
     return delay(rec);
+  },
+  /** Moves photos that are still inside the item data to storage, item by item. The copy in the data is only dropped once the stored photo opens. */
+  async movePhotos(onProgress: (done: number, total: number) => void): Promise<{ moved: number; failed: number }> {
+    await saving;
+    const items = db.products.filter(inlineCount);
+    let moved = 0, failed = 0;
+    for (const [i, item] of items.entries()) {
+      onProgress(i, items.length);
+      try {
+        const at = await storeItemPhotos(item);
+        const ok = await Promise.all(Object.values(at).map(photoOpens));
+        if (ok.includes(false)) throw new Error('not readable');
+        // change only the photo addresses, on the newest version of the item: someone else may have edited it meanwhile
+        const { data: row, error } = await sb.from('products').select('data').eq('id', item.id).single();
+        if (error) throw error;
+        const now = row.data as Product;
+        const rec = { ...now, images: now.images.map((x) => (isInline(x.src) && at[x.id] ? { ...x, src: at[x.id] } : x)) };
+        const { error: e2 } = await sb.from('products').update({ data: rec, updated_at: nowISO() }).eq('id', item.id);
+        if (e2) throw e2;
+        commits++; // a load that is under way must fetch again
+        db = { ...db, products: db.products.map((x) => (x.id === item.id ? rec : x)) };
+        notify();
+        moved += Object.keys(at).length;
+      } catch { failed += inlineCount(item); }
+    }
+    for (const c of db.categories.filter((x) => isInline(x.image))) await this.saveCategory(c);
+    onProgress(items.length, items.length);
+    return { moved, failed };
   },
   async deleteProducts(ids: string[]) {
     const gone = db.products.filter((p) => ids.includes(p.id));
@@ -479,7 +527,11 @@ export const api = {
   },
 
   // masters
-  async saveCategory(c: Category) {
+  async saveCategory(input: Category) {
+    let c = input;
+    if (status.mode === 'staff' && isInline(c.image)) {
+      try { c = { ...c, image: await storePhoto(`category/${c.id}-${Date.now()}.jpg`, c.image!) }; } catch { /* stays inside the data */ }
+    }
     const exists = db.categories.some((x) => x.id === c.id);
     commit(log({ ...db, categories: exists ? db.categories.map((x) => (x.id === c.id ? c : x)) : [...db.categories, c] }, exists ? 'Category edited' : 'Category created', c.name));
     return delay(c);

@@ -5,6 +5,7 @@ import { useDB, api, suggestSku, findDuplicates, categoryOf, uid, fieldsFor, spe
 import { ShareModal, type SharePreset } from './ShareModal';
 import type { FieldDef } from '../data/types';
 import type { Product, ProductImage } from '../data/types';
+import { servedUrl } from '../data/supabase';
 import { useToast, compressImage, StockBadge, fmtDate, inr } from '../components/ui';
 import { PartImage } from '../components/PartImage';
 import { Spin360Editor } from './Spin360Editor';
@@ -212,7 +213,7 @@ export default function ProductForm() {
               <div className="img-list">
                 {p.images.map((im, i) => (
                   <div key={im.id} className={`img-item ${i === 0 ? 'cover' : ''}`}>
-                    <img src={im.src} alt={im.label} />
+                    <img src={servedUrl(im.src)} alt={im.label} />
                     {i === 0 && <span className="cover-tag">Cover</span>}
                     <select value={im.label} onChange={(e) => set('images', p.images.map((x) => (x.id === im.id ? { ...x, label: e.target.value } : x)))}>
                       {VIEWS.map((v) => <option key={v}>{v}</option>)}
@@ -261,7 +262,7 @@ export default function ProductForm() {
           <section className="card preview">
             <div className="card-head"><h3>Catalogue preview</h3></div>
             <PartImage product={p} category={cat} index={Math.min(activeImg, Math.max(0, p.images.length - 1))} className="pv-img" />
-            {p.images.length > 1 && <div className="pv-thumbs">{p.images.map((im, i) => <img key={im.id} src={im.src} className={i === activeImg ? 'on' : ''} onClick={() => setActiveImg(i)} alt={im.label} />)}</div>}
+            {p.images.length > 1 && <div className="pv-thumbs">{p.images.map((im, i) => <img key={im.id} src={servedUrl(im.src)} className={i === activeImg ? 'on' : ''} onClick={() => setActiveImg(i)} alt={im.label} />)}</div>}
             <small className="mono muted">{p.brand || 'Brand'} · {p.sku || 'PART-ID'}</small>
             <h4>{p.name || 'Item name'}</h4>
             <dl className="kv">

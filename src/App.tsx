@@ -1,13 +1,22 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useStatus, reload } from './data/store';
 import Portal from './Portal';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { LOADING_EVENT } from './data/supabase';
 
 const loadAdmin = () => import('./admin/AdminApp');
 const AdminApp = lazy(loadAdmin);
 // opening an admin link: fetch the admin code at once, alongside the data
 if (location.hash.startsWith('#/admin')) loadAdmin();
-const Boot = () => <div className="boot"><span className="logo-sq">P</span><p>Loading…</p></div>;
+function Boot() {
+  const [size, setSize] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => setSize((e as CustomEvent<number>).detail);
+    window.addEventListener(LOADING_EVENT, on);
+    return () => window.removeEventListener(LOADING_EVENT, on);
+  }, []);
+  return <div className="boot"><span className="logo-sq">P</span><p>Loading…{size > 0 && <><br /><small className="muted">{(size / 1e6).toFixed(1)} MB received</small></>}</p></div>;
+}
 import SiteLayout from './catalog/SiteLayout';
 import GuidesPage, { GuideDetail } from './catalog/GuidesPage';
 import SharedView from './catalog/SharedView';

@@ -95,3 +95,7 @@ Customers drag to turn the part, zoom, or let it spin. Items without 360° photo
 Some Indian internet providers have blocked `supabase.co`. The Cloudflare site therefore also passes requests on under its own
 address, `/sb/*` (`public/_worker.js`, `public/_routes.json`). The app switches between the two ways by itself (`src/data/supabase.ts`).
 Both files must be part of every upload to Cloudflare Pages; the build puts them in `dist`.
+
+## Photos
+Item and category photos are files in Supabase Storage (bucket `spin360`, folder `photos/`); the item only keeps the address.
+Older photos can still be inside the item data, which makes the app slow to open: they are moved by themselves when a Super Admin or Admin opens the app.

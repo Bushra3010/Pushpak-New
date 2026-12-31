@@ -1,3 +1,4 @@
+import { servedUrl } from '../data/supabase';
 import type { Category, Product, ShapeKind } from '../data/types';
 
 /** Shows the product's uploaded photo, or a clean schematic placeholder in demo mode. */
@@ -5,7 +6,7 @@ export function PartImage({ product, category, index = 0, className = '', view }
   product: Product; category?: Category; index?: number; className?: string; view?: string;
 }) {
   const img = product.images[index];
-  if (img) return <img src={img.src} alt={`${product.name} – ${img.label}`} className={`part-img ${className}`} draggable={false} />;
+  if (img) return <img src={servedUrl(img.src)} loading="lazy" decoding="async" alt={`${product.name} – ${img.label}`} className={`part-img ${className}`} draggable={false} />;
   const shape: ShapeKind = category?.subcategories.find((s) => s.name === product.subcategory)?.shape ?? 'box';
   const color = category?.color ?? '#475569';
   return (

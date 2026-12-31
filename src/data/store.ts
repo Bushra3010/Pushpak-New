@@ -12,7 +12,7 @@ import type {
   Product, Role, Settings, Share, StaffUser, Lead, LeadNote, EnquiryType,
 } from './types';
 
-import { sb, AUTH_KEY, OFFLINE_TEXT, isNetworkError } from './supabase';
+import { sb, AUTH_KEY, LOADING_EVENT, OFFLINE_TEXT, isNetworkError } from './supabase';
 import { inlineCount, isInline, photoOpens, storeItemPhotos, storePhoto } from './photos';
 
 /**
@@ -108,8 +108,65 @@ const saveStaffCache = () => {
 listeners.add(() => { if (status.mode === 'staff' && status.ready) saveStaffCache(); });
 export const clearDeviceCache = () => { localStorage.removeItem(STAFF_CACHE); localStorage.removeItem(CUST_CACHE); };
 
+// Photos that still sit inside the item data can make the one big answer too heavy for the server or a weak connection.
+// Then the items come in small parts, so a part that gets stuck is the only thing fetched again.
+const LIGHT_KEY = 'pushpak-light';
+async function itemsAreHeavy(): Promise<boolean> {
+  if (localStorage.getItem(LIGHT_KEY)) return false; // the last load on this device had no such photos
+  const { data, error } = await sb.from('products').select('id').like('data->images->0->>src', 'data:%').limit(1);
+  return !!error || !!data?.length;
+}
+/** All rows, 1000 at a time (the most the server gives in one answer). */
+async function allRows<T>(t: Table, cols: string, max = Infinity): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const size = Math.min(1000, max - out.length);
+    const { data, error } = await sb.from(t).select(cols).order('pos', { ascending: !NEWEST_FIRST.has(t) }).order('id').range(out.length, out.length + size - 1);
+    if (error) throw error;
+    out.push(...((data ?? []) as T[]));
+    if ((data?.length ?? 0) < size || out.length >= max) return out;
+  }
+}
+/** null: this person may not see mobile numbers. Only admin_data hides those on the server, so it has to be used. */
+async function fetchInParts(): Promise<DB | null> {
+  const next = { ...emptyDB() } as DB;
+  const lists = next as unknown as Record<Table, unknown[]>;
+  const load = async (t: Table) => { lists[t] = (await allRows<{ data: unknown }>(t, 'data', t === 'activity' ? 300 : Infinity)).map((r) => r.data); };
+  await load('staff');
+  const me = next.staff.find((s) => s.active && s.email.toLowerCase() === authEmail?.toLowerCase());
+  if (!me || !canSeeLeadPhones(me)) return null;
+  const all: string[] = [];
+  await Promise.all([
+    allRows<{ id: string }>('products', 'id').then((r) => { all.push(...r.map((x) => x.id)); }),
+    sb.from('settings').select('data').eq('id', 1).maybeSingle().then(({ data, error }) => {
+      if (error) throw error;
+      if (data?.data) next.settings = { ...next.settings, ...data.data };
+    }),
+    ...TABLES.filter((t) => t !== 'products' && t !== 'staff').map(load),
+  ]);
+  next.leads = next.leads.map(normLead);
+  const got = new Map<string, Product>();
+  const parts: string[][] = [];
+  for (let i = 0; i < all.length; i += 3) parts.push(all.slice(i, i + 3));
+  const worker = async () => {
+    for (let part = parts.shift(); part; part = parts.shift()) {
+      const { data, error } = await sb.from('products').select('id,data').in('id', part);
+      if (error) throw error;
+      for (const r of data ?? []) got.set(r.id, r.data);
+      window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: `${got.size} of ${all.length} items` }));
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  next.products = all.flatMap((id) => got.get(id) ?? []);
+  return next;
+}
+
 /** Everything the admin panel needs: one request (falls back to one request per table). */
 async function fetchStaffDB(): Promise<DB> {
+  if (await itemsAreHeavy()) {
+    const parts = await fetchInParts();
+    if (parts) return parts;
+  }
   const next = { ...emptyDB() } as DB;
   const { data, error } = await sb.rpc('admin_data');
   if (!error && data) {
@@ -120,6 +177,7 @@ async function fetchStaffDB(): Promise<DB> {
     return next;
   }
   if (!error) return next; // signed in, but not on the staff list
+  localStorage.removeItem(LIGHT_KEY); // check again next time
   if (error.code !== 'PGRST202') throw error; // only a missing function (older database) is worth the slow way below
   const [lists, settings] = await Promise.all([
     Promise.all(TABLES.map(rowsOf)),
@@ -168,6 +226,7 @@ async function loadStaff() {
       break;
     }
     setStatus({ mode: 'staff', ready: true, error: '' });
+    noteWeight();
     writeCache(STAFF_CACHE, { email: authEmail, db });
     await seedIfEmpty();
     void autoMovePhotos();
@@ -177,6 +236,7 @@ async function loadStaff() {
   }
 }
 
+const noteWeight = () => { try { if (db.products.some(inlineCount)) localStorage.removeItem(LIGHT_KEY); else if (db.products.length) localStorage.setItem(LIGHT_KEY, '1'); } catch { /* storage full */ } };
 /** Photos still inside the item data go to storage by themselves, in the background, when a Super Admin or Admin opens the app. */
 let moving = false;
 let lastTry = 0;
@@ -186,6 +246,7 @@ async function autoMovePhotos() {
   moving = true;
   try { await api.movePhotos((done, total) => { photoStep = `${done} of ${total}`; notify(); }); } catch { /* tried again on the next visit */ }
   moving = false; lastTry = Date.now(); photoStep = '';
+  noteWeight();
   db = { ...db };
   notify();
 }

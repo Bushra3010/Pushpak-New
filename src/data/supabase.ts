@@ -73,7 +73,7 @@ async function steadyFetch(input: RequestInfo | URL, init: RequestInit = {}): Pr
           if (done) break;
           parts.push(value);
           size += value.length;
-          if (size > 500_000) window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: size }));
+          if (size > 500_000 && /\/rpc\//.test(url)) window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: `${(size / 1e6).toFixed(1)} MB received` }));
         }
         body = new Blob(parts);
       }

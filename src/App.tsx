@@ -9,13 +9,13 @@ const AdminApp = lazy(loadAdmin);
 // opening an admin link: fetch the admin code at once, alongside the data
 if (location.hash.startsWith('#/admin')) loadAdmin();
 function Boot() {
-  const [size, setSize] = useState(0);
+  const [step, setStep] = useState('');
   useEffect(() => {
-    const on = (e: Event) => setSize((e as CustomEvent<number>).detail);
+    const on = (e: Event) => setStep((e as CustomEvent<string>).detail);
     window.addEventListener(LOADING_EVENT, on);
     return () => window.removeEventListener(LOADING_EVENT, on);
   }, []);
-  return <div className="boot"><span className="logo-sq">P</span><p>Loading…{size > 0 && <><br /><small className="muted">{(size / 1e6).toFixed(1)} MB received</small></>}</p></div>;
+  return <div className="boot"><span className="logo-sq">P</span><p>Loading…{step && <><br /><small className="muted">{step}</small></>}</p></div>;
 }
 import SiteLayout from './catalog/SiteLayout';
 import GuidesPage, { GuideDetail } from './catalog/GuidesPage';

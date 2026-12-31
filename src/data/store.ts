@@ -111,8 +111,8 @@ export const clearDeviceCache = () => { localStorage.removeItem(STAFF_CACHE); lo
 // Photos that still sit inside the item data can make the one big answer too heavy for the server or a weak connection.
 // Then the items come in small parts, so a part that gets stuck is the only thing fetched again.
 const LIGHT_KEY = 'pushpak-light';
+const HAS_PHONES = new Set<Table>(['leads', 'enquiries']);
 async function itemsAreHeavy(): Promise<boolean> {
-  if (localStorage.getItem(LIGHT_KEY)) return false; // the last load on this device had no such photos
   const { data, error } = await sb.from('products').select('id').like('data->images->0->>src', 'data:%').limit(1);
   return !!error || !!data?.length;
 }
@@ -132,22 +132,25 @@ async function fetchInParts(): Promise<DB | null> {
   const next = { ...emptyDB() } as DB;
   const lists = next as unknown as Record<Table, unknown[]>;
   const load = async (t: Table) => { lists[t] = (await allRows<{ data: unknown }>(t, 'data', t === 'activity' ? 300 : Infinity)).map((r) => r.data); };
-  await load('staff');
-  const me = next.staff.find((s) => s.active && s.email.toLowerCase() === authEmail?.toLowerCase());
-  if (!me || !canSeeLeadPhones(me)) return null;
-  const all: string[] = [];
-  await Promise.all([
-    allRows<{ id: string }>('products', 'id').then((r) => { all.push(...r.map((x) => x.id)); }),
+  // every trip to the server takes about a second, so ask for everything at once and wait as few times as possible
+  const staffLoaded = load('staff');
+  const [heavy, all] = await Promise.all([
+    itemsAreHeavy(),
+    allRows<{ id: string }>('products', 'id').then((r) => r.map((x) => x.id)),
+    staffLoaded,
     sb.from('settings').select('data').eq('id', 1).maybeSingle().then(({ data, error }) => {
       if (error) throw error;
       if (data?.data) next.settings = { ...next.settings, ...data.data };
     }),
-    ...TABLES.filter((t) => t !== 'products' && t !== 'staff').map(load),
+    ...TABLES.filter((t) => t !== 'products' && t !== 'staff' && !HAS_PHONES.has(t)).map(load),
   ]);
-  next.leads = next.leads.map(normLead);
+  const me = next.staff.find((s) => s.active && s.email.toLowerCase() === authEmail?.toLowerCase());
+  if (!me || !canSeeLeadPhones(me)) return null;
+  const phones = Promise.all([...HAS_PHONES].map(load));
   const got = new Map<string, Product>();
   const parts: string[][] = [];
-  for (let i = 0; i < all.length; i += 3) parts.push(all.slice(i, i + 3));
+  const size = heavy ? 6 : 100;
+  for (let i = 0; i < all.length; i += size) parts.push(all.slice(i, i + size));
   const worker = async () => {
     for (let part = parts.shift(); part; part = parts.shift()) {
       const { data, error } = await sb.from('products').select('id,data').in('id', part);
@@ -156,14 +159,15 @@ async function fetchInParts(): Promise<DB | null> {
       window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: `${got.size} of ${all.length} items` }));
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all([phones, ...Array.from({ length: 10 }, worker)]);
+  next.leads = next.leads.map(normLead);
   next.products = all.flatMap((id) => got.get(id) ?? []);
   return next;
 }
 
 /** Everything the admin panel needs: one request (falls back to one request per table). */
 async function fetchStaffDB(): Promise<DB> {
-  if (await itemsAreHeavy()) {
+  if (!localStorage.getItem(LIGHT_KEY)) { // set when the last load on this device had no photos inside the data
     const parts = await fetchInParts();
     if (parts) return parts;
   }
@@ -541,14 +545,18 @@ export const api = {
     await saving;
     const items = db.products.filter(inlineCount);
     let moved = 0, failed = 0;
-    for (const [i, item] of items.entries()) {
-      onProgress(i, items.length);
+    let done = 0;
+    const queue = [...items];
+    onProgress(0, items.length);
+    const moveOne = async (item: Product) => {
       try {
         const at = await storeItemPhotos(item);
-        const ok = await Promise.all(Object.values(at).map(photoOpens));
-        if (ok.includes(false)) throw new Error('not readable');
         // change only the photo addresses, on the newest version of the item: someone else may have edited it meanwhile
-        const { data: row, error } = await sb.from('products').select('data').eq('id', item.id).single();
+        const [ok, { data: row, error }] = await Promise.all([
+          Promise.all(Object.values(at).map(photoOpens)),
+          sb.from('products').select('data').eq('id', item.id).single(),
+        ]);
+        if (ok.includes(false)) throw new Error('not readable');
         if (error) throw error;
         const now = row.data as Product;
         const rec = { ...now, images: now.images.map((x) => (isInline(x.src) && at[x.id] ? { ...x, src: at[x.id] } : x)) };
@@ -559,7 +567,10 @@ export const api = {
         notify();
         moved += Object.keys(at).length;
       } catch { failed += inlineCount(item); }
-    }
+      onProgress(++done, items.length);
+    };
+    // several items at a time: one after the other takes many minutes
+    await Promise.all(Array.from({ length: 8 }, async () => { for (let item = queue.shift(); item; item = queue.shift()) await moveOne(item); }));
     for (const c of db.categories.filter((x) => isInline(x.image))) await this.saveCategory(c);
     onProgress(items.length, items.length);
     return { moved, failed };

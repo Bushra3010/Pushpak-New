@@ -26,7 +26,7 @@ export async function storePhoto(path: string, src: string): Promise<string> {
 /** Address of every photo of this item that was still inside the data, by photo id. */
 export async function storeItemPhotos(p: Pick<Product, 'id' | 'images'>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const im of p.images) if (isInline(im.src)) out[im.id] = await storePhoto(`${p.id}/${im.id}.jpg`, im.src);
+  await Promise.all(p.images.filter((im) => isInline(im.src)).map(async (im) => { out[im.id] = await storePhoto(`${p.id}/${im.id}.jpg`, im.src); }));
   return out;
 }
 

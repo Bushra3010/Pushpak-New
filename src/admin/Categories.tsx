@@ -7,7 +7,7 @@ import type { Category, FieldDef, FieldType, ShapeKind, Subcategory } from '../d
 import { Modal, useToast, compressImage } from '../components/ui';
 import { CategoryCover } from '../components/ApplianceArt';
 
-const COLORS = ['#1d4ed8', '#0891b2', '#7c3aed', '#db2777', '#c2410c', '#16a34a', '#475569', '#ca8a04', '#0d9488', '#dc2626'];
+export const COLORS = ['#1d4ed8', '#0891b2', '#7c3aed', '#db2777', '#c2410c', '#16a34a', '#475569', '#ca8a04', '#0d9488', '#dc2626'];
 const SHAPES: ShapeKind[] = ['box', 'cylinder', 'motor', 'board', 'coil', 'rod', 'gasket', 'tank', 'tool'];
 const TYPES: { v: FieldType; l: string }[] = [{ v: 'text', l: 'Text' }, { v: 'number', l: 'Number' }, { v: 'select', l: 'Dropdown' }, { v: 'textarea', l: 'Long text' }];
 

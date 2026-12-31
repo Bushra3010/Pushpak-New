@@ -10,6 +10,8 @@ import { useToast, compressImage, StockBadge, fmtDate, inr } from '../components
 import { PartImage } from '../components/PartImage';
 import { Spin360Editor } from './Spin360Editor';
 import { StockModal } from './Products';
+import { PickOrAdd } from './PickOrAdd';
+import { COLORS } from './Categories';
 
 const blank = (): Product => ({
   id: uid('prd'), sku: '', name: '', categoryId: '', subcategory: '', brand: '', modelRef: '', description: '',
@@ -19,6 +21,17 @@ const blank = (): Product => ({
 });
 
 const VIEWS = ['Front', 'Side', 'Back', 'Dimensions', 'Label / Nameplate', 'Other'];
+
+/** Short letters for the Part ID, taken from the name and not used yet: "Fan Motor" → FAN, then FAA, FAB… */
+function freeCode(name: string, len: number, used: string[]): string {
+  const base = (name.toUpperCase().replace(/[^A-Z]/g, '') + 'XXX').slice(0, len);
+  if (!used.includes(base)) return base;
+  for (let i = 0; i < 26 * 26; i++) {
+    const code = base.slice(0, len === 2 ? 1 : 2) + (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26));
+    if (!used.includes(code)) return code;
+  }
+  return base;
+}
 
 export default function ProductForm() {
   const { id } = useParams();
@@ -50,7 +63,7 @@ export default function ProductForm() {
 
   useEffect(() => {
     if (autoSku && p.categoryId && p.subcategory) setP((x) => ({ ...x, sku: suggestSku(db, x.categoryId, x.subcategory) }));
-  }, [autoSku, p.categoryId, p.subcategory]); // eslint-disable-line
+  }, [autoSku, p.categoryId, p.subcategory, cat?.subcategories.some((s) => s.name === p.subcategory)]); // eslint-disable-line
 
   const dup = useMemo(() => findDuplicates(db, p), [db, p.sku, p.name, p.brand, p.modelRef]); // eslint-disable-line
   const errors: Record<string, string> = {};
@@ -78,6 +91,25 @@ export default function ProductForm() {
     }
     setP((x) => ({ ...x, images: [...x.images, ...list] }));
     if (list.length) toast(`${list.length} photo(s) added`);
+  };
+
+  // A category or sub-category that does not exist yet is created right here; its spec fields can be added later in Categories & Fields.
+  const canCategory = can('categories.manage', staff);
+  const pickCategory = (name: string) => {
+    const known = db.categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const c = known ?? {
+      id: uid('cat'), name, prefix: freeCode(name, 2, db.categories.map((x) => x.prefix)), color: COLORS[db.categories.length % COLORS.length], description: '',
+      fields: [], subcategories: [], active: true, createdAt: new Date().toISOString(),
+    };
+    if (name && !known) { api.saveCategory(c); toast(`Category “${name}” added`); }
+    setP((x) => ({ ...x, categoryId: name ? c.id : '', subcategory: '' }));
+  };
+  const pickSub = (name: string) => {
+    if (name && cat && !cat.subcategories.some((s) => s.name === name)) {
+      api.saveCategory({ ...cat, subcategories: [...cat.subcategories, { name, code: freeCode(name, 3, cat.subcategories.map((s) => s.code)), shape: 'box', fields: [] }] });
+      toast(`Sub-category “${name}” added to ${cat.name}`);
+    }
+    set('subcategory', name);
   };
 
   const canBrand = can('brands.manage', staff);
@@ -138,14 +170,10 @@ export default function ProductForm() {
             <div className="card-head"><h3>1 · Basic information</h3></div>
             <div className="form-grid">
               <label className="field span2"><span>Item name *</span><input value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Dual Run Capacitor" />{err('name')}</label>
-              <label className="field"><span>Category *</span>
-                <select value={p.categoryId} onChange={(e) => setP((x) => ({ ...x, categoryId: e.target.value, subcategory: '' }))}>
-                  <option value="">Select…</option>{db.categories.filter((c) => c.active || c.id === p.categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>{err('categoryId')}</label>
-              <label className="field"><span>Sub-category *</span>
-                <select value={p.subcategory} onChange={(e) => set('subcategory', e.target.value)} disabled={!cat}>
-                  <option value="">Select…</option>{cat?.subcategories.map((s) => <option key={s.name}>{s.name}</option>)}
-                </select>{err('subcategory')}</label>
+              <PickOrAdd label="Category *" value={cat?.name ?? ''} options={db.categories.filter((c) => c.active || c.id === p.categoryId).map((c) => c.name)}
+                canAdd={canCategory} onChange={pickCategory} error={err('categoryId')} />
+              <PickOrAdd key={p.categoryId} label="Sub-category *" value={p.subcategory} options={cat?.subcategories.map((s) => s.name) ?? []}
+                canAdd={canCategory} disabled={!cat} onChange={pickSub} error={err('subcategory')} />
               <label className="field"><span>Part ID (SKU) *</span>
                 <div className="input-group">
                   <input className="mono" value={p.sku} onChange={(e) => { setAutoSku(false); set('sku', e.target.value.toUpperCase()); }} placeholder="AC-CAP-001" />

@@ -46,42 +46,129 @@ let status: Status = { mode: null, ready: false, error: '' };
 const setStatus = (s: Partial<Status>) => { status = { ...status, ...s }; notify(); };
 
 // ---------- saving ----------
-let saving = Promise.resolve();
-function commit(next: DB) {
+let saving: Promise<unknown> = Promise.resolve();
+let onTheWay = 0;
+/** Updates the screen at once and saves in the background, one change after the other. Resolves to false when the server did not take it. */
+function commit(next: DB): Promise<boolean> {
   commits++;
   const prev = db;
   db = next;
   notify();
-  if (status.mode === 'staff') saving = saving.then(() => persist(prev, next));
+  if (status.mode !== 'staff') return Promise.resolve(true);
+  onTheWay++;
+  const mine = saving.then(() => persist(prev, next)).catch(() => false).finally(() => { onTheWay--; });
+  saving = mine;
+  return mine;
 }
+window.addEventListener('beforeunload', (e) => { if (onTheWay) { e.preventDefault(); e.returnValue = ''; } });
 
-async function persist(prev: DB, next: DB) {
-  const jobs: PromiseLike<{ error: { message: string } | null }>[] = [];
+// Every new or changed row is also noted on this device until the server has it, so nothing typed in can get lost
+// (failed save, closed tab, no internet). What is left over is offered in the admin panel: see NotSaved in AdminLayout.
+type Row = { id: string; name?: string; sku?: string; number?: string; createdAt?: string; updatedAt?: string; at?: string };
+type Unsent = { email: string | null; rows: Partial<Record<Table, Row[]>> };
+const UNSENT_KEY = 'pushpak-unsent';
+let unsent: Unsent = (() => { try { return JSON.parse(localStorage.getItem(UNSENT_KEY) ?? 'null') ?? { email: null, rows: {} }; } catch { return { email: null, rows: {} }; } })();
+/** The part of it that is not on its way any more: failed, or left from an earlier visit. */
+let stuck: Unsent['rows'] = unsent.rows;
+const without = (rows: Unsent['rows'], t: Table, ids: Set<string>) => ({ ...rows, [t]: (rows[t] ?? []).filter((x) => !ids.has(x.id)) });
+function noteUnsent(t: Table, rows: Row[], add: boolean) {
+  if (t === 'activity') return;
+  const ids = new Set(rows.map((x) => x.id));
+  const left = without(unsent.email === authEmail ? unsent.rows : {}, t, ids);
+  unsent = { email: authEmail, rows: add ? { ...left, [t]: [...left[t]!, ...rows] } : left };
+  if (!add) stuck = without(stuck, t, ids);
+  try {
+    if (Object.values(unsent.rows).some((r) => r?.length)) localStorage.setItem(UNSENT_KEY, JSON.stringify(unsent)); else localStorage.removeItem(UNSENT_KEY);
+  } catch { /* no room on this device: still kept while the page is open */ }
+}
+export const notSaved = () => (unsent.email === authEmail ? stuck : {});
+
+async function persist(prev: DB, next: DB): Promise<boolean> {
+  const jobs: { run: () => PromiseLike<{ error: { message: string } | null; status: number }>; t?: Table; rows?: Row[] }[] = [];
   const base = Date.now();
   for (const t of TABLES) {
-    const a = prev[t] as { id: string }[];
-    const b = next[t] as { id: string }[];
+    const a = prev[t] as Row[];
+    const b = next[t] as Row[];
     if (a === b) continue;
     const old = new Map(a.map((x) => [x.id, x]));
     const keep = new Set(b.map((x) => x.id));
-    const fresh: object[] = [];
-    const changed: object[] = [];
+    const fresh: { id: string; data: Row; pos: number }[] = [];
+    const changed: { id: string; data: Row; updated_at: string }[] = [];
     b.forEach((x, i) => {
       if (!old.has(x.id)) fresh.push({ id: x.id, data: x, pos: NEWEST_FIRST.has(t) ? base - i / 1000 : base + i / 1000 });
       else if (old.get(x.id) !== x) changed.push({ id: x.id, data: x, updated_at: nowISO() });
     });
     const removed = a.filter((x) => !keep.has(x.id)).map((x) => x.id);
-    if (fresh.length) jobs.push(sb.from(t).upsert(fresh));
-    if (changed.length) jobs.push(sb.from(t).upsert(changed));
-    if (removed.length) jobs.push(sb.from(t).delete().in('id', removed));
+    if (fresh.length) jobs.push({ run: () => sb.from(t).upsert(fresh), t, rows: fresh.map((x) => x.data) });
+    if (changed.length) jobs.push({ run: () => sb.from(t).upsert(changed), t, rows: changed.map((x) => x.data) });
+    if (removed.length) jobs.push({ run: () => sb.from(t).delete().in('id', removed) });
   }
-  if (prev.settings !== next.settings) jobs.push(sb.from('settings').upsert({ id: 1, data: next.settings, updated_at: nowISO() }));
-  const results = await Promise.all(jobs);
-  const failed = results.find((r) => r.error);
-  if (failed) {
-    alert(`Could not save to the server: ${failed.error!.message}\nYour last change was not saved. The page will reload the latest data.`);
-    await loadStaff();
+  if (prev.settings !== next.settings) jobs.push({ run: () => sb.from('settings').upsert({ id: 1, data: next.settings, updated_at: nowISO() }) });
+  for (const j of jobs) if (j.t) noteUnsent(j.t, j.rows!, true);
+  let problem = '';
+  await Promise.all(jobs.map(async (j) => {
+    for (let n = 1; ; n++) {
+      const { error, status: code } = await j.run();
+      if (!error) { if (j.t) noteUnsent(j.t, j.rows!, false); return; }
+      // a busy server or a short gap in the internet: the same rows can safely be sent again
+      if (n < 4 && (isNetworkError(error) || code >= 500 || code === 429)) { await new Promise((r) => setTimeout(r, 1000 * n)); continue; }
+      problem = error.message;
+      if (j.t && j.t !== 'activity') stuck = { ...without(stuck, j.t, new Set(j.rows!.map((x) => x.id))), [j.t]: [...without(stuck, j.t, new Set(j.rows!.map((x) => x.id)))[j.t]!, ...j.rows!] };
+      return;
+    }
+  }));
+  notify();
+  if (!problem) return true;
+  setTimeout(() => {
+    alert(`Could not save to the server: ${problem}\nYour change is kept on this device. Press “Save them now” at the top of the page when the internet works again.`);
+    // not awaited by the saves behind this one: loading waits for them, so waiting here would block every later save
+    void loadStaff();
+  });
+  return false;
+}
+
+/** Sends everything that did not reach the server again. */
+async function resend(): Promise<boolean> {
+  let next = db;
+  for (const t of TABLES) {
+    const rows = notSaved()[t];
+    if (!rows?.length) continue;
+    const mine = new Map(rows.map((x) => [x.id, x]));
+    const have = next[t] as Row[];
+    const known = new Set(have.map((x) => x.id));
+    next = { ...next, [t]: have.map((x) => (mine.has(x.id) ? { ...mine.get(x.id)! } : x)) };
+    const extra = rows.filter((x) => !known.has(x.id));
+    for (const x of extra) {
+      if (t === 'products') { // the Part ID may have been given to another item meanwhile
+        const it = x as unknown as Product;
+        const row = next.products.some((y) => y.sku === it.sku) ? { ...it, sku: suggestSku(next, it.categoryId, it.subcategory) } : it;
+        next = { ...next, products: [row, ...next.products] };
+      } else next = { ...next, [t]: NEWEST_FIRST.has(t) ? [x, ...(next[t] as Row[])] : [...(next[t] as Row[]), x] };
+    }
   }
+  return next === db ? true : commit(next);
+}
+
+/**
+ * Once per device: until January 2027 one failed save silently blocked all later ones, while the items still showed on the screen.
+ * They are in the copy kept on this device, so compare it with the server before it is overwritten.
+ */
+const RESCUED_KEY = 'pushpak-rescue-done';
+function rescue(copy: DB, fresh: DB) {
+  if (localStorage.getItem(RESCUED_KEY) || !['super_admin', 'admin'].includes(currentStaff()?.role ?? '')) return;
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const deleted = fresh.activity.filter((x) => / deleted$/.test(x.action)).map((x) => x.detail).join('\n');
+  for (const t of ['categories', 'brands', 'products', 'movements', 'leads', 'customers'] as Table[]) {
+    const there = new Map((fresh[t] as Row[]).map((x) => [x.id, x]));
+    const lost = ((copy[t] ?? []) as Row[]).filter((x) => {
+      const now = there.get(x.id);
+      if (now) return !!x.updatedAt && !!now.updatedAt && x.updatedAt > now.updatedAt;
+      const label = x.sku ?? x.number ?? x.name ?? x.id;
+      return (x.createdAt ?? x.at ?? '') > since && !deleted.includes(label);
+    });
+    if (lost.length) { noteUnsent(t, lost, true); stuck = { ...stuck, [t]: unsent.rows[t] }; }
+  }
+  try { localStorage.setItem(RESCUED_KEY, '1'); } catch { /* looked at again next time */ }
 }
 
 // ---------- loading ----------
@@ -222,11 +309,14 @@ async function loadStaff() {
   }
   try {
     for (let tries = 0; tries < 3; tries++) {
+      await saving; // else the answer could miss what is still being sent
       const before = commits;
       const fresh = await fetchStaffDB();
       await saving;
       if (commits !== before) continue; // something was saved meanwhile: fetch again so it is included
+      const copy = cached?.email === authEmail ? cached.db : null;
       db = fresh;
+      rescue(copy ?? fresh, fresh);
       break;
     }
     setStatus({ mode: 'staff', ready: true, error: '' });
@@ -534,12 +624,14 @@ export const api = {
     const rec = { ...p, updatedAt: nowISO(), createdAt: exists ? p.createdAt : nowISO() };
     let next: DB = { ...db, products: exists ? db.products.map((x) => (x.id === p.id ? rec : x)) : [rec, ...db.products] };
     if (!exists && rec.stockQty > 0) {
-      next.movements = [{ id: uid('mv'), productId: rec.id, sku: rec.sku, productName: rec.name, type: 'IN', qty: rec.stockQty, balance: rec.stockQty, reason: 'Opening stock', reference: 'NEW-ITEM', at: nowISO(), by: currentStaff()?.name ?? 'Admin' }, ...next.movements];
+      const first = `mv-open-${rec.id}`; // same id when a failed save is repeated
+      next.movements = [{ id: first, productId: rec.id, sku: rec.sku, productName: rec.name, type: 'IN', qty: rec.stockQty, balance: rec.stockQty, reason: 'Opening stock', reference: 'NEW-ITEM', at: nowISO(), by: currentStaff()?.name ?? 'Admin' }, ...next.movements.filter((m) => m.id !== first)];
     }
     next = log(next, exists ? 'Product edited' : 'Product created', `${rec.sku} · ${rec.name}`);
-    commit(next);
-    return delay(rec);
+    if (!(await commit(next))) throw new Error('not saved');
+    return rec;
   },
+  resend,
   /** Moves photos that are still inside the item data to storage, item by item. The copy in the data is only dropped once the stored photo opens. */
   async movePhotos(onProgress: (done: number, total: number) => void): Promise<{ moved: number; failed: number }> {
     await saving;

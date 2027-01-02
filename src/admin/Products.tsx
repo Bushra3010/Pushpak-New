@@ -7,7 +7,7 @@ import type { MovementType, Product } from '../data/types';
 import { Modal, StockBadge, StatusBadge, Empty, useToast, inr, fmtDate } from '../components/ui';
 import { PartImage } from '../components/PartImage';
 
-const PAGE = 12;
+const PAGE = 100;
 
 export default function Products() {
   const db = useDB();
@@ -22,7 +22,7 @@ export default function Products() {
   const status = sp.get('status') ?? '';
   const [sel, setSel] = useState<string[]>([]);
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<{ k: keyof Product; dir: 1 | -1 }>({ k: 'sku', dir: 1 });
+  const [sort, setSort] = useState<{ k: keyof Product; dir: 1 | -1 }>({ k: 'createdAt', dir: -1 });
   const [view, setView] = useState<'table' | 'grid'>('table');
   const [adjust, setAdjust] = useState<Product | null>(null);
   const [confirmDel, setConfirmDel] = useState<string[] | null>(null);

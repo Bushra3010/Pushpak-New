@@ -132,8 +132,10 @@ export default function ProductForm() {
       return;
     }
     setSaving(true);
-    const rec = await api.saveProduct({ ...p, sku: p.sku.trim().toUpperCase(), status: status ?? p.status });
-    setSaving(false);
+    let rec: Product;
+    try { rec = await api.saveProduct({ ...p, sku: p.sku.trim().toUpperCase(), status: status ?? p.status }); }
+    catch { toast('Not saved on the server. Your details are still here, please press Save again.', 'warn'); return; }
+    finally { setSaving(false); }
     toast(isNew ? `Item ${rec.sku} created` : `Item ${rec.sku} saved`);
     nav('/admin/products');
   };

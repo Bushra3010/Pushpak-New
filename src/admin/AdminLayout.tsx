@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Package, FolderTree, Tags, ArrowLeftRight, Inbox, Settings, LogOut, Store, Search, Bell, Menu, ChevronRight, Plus,
   Users, Share2, BookOpen, ShieldCheck, Lock, Target, X, MoreHorizontal, UserPlus,
 } from 'lucide-react';
-import { useDB, stockState, useStaff, api, can, ROLE_LABEL, followUpState, isLeadOpen, type Perm } from '../data/store';
+import { useDB, notSaved, stockState, useStaff, api, can, ROLE_LABEL, followUpState, isLeadOpen, type Perm } from '../data/store';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation();
@@ -120,7 +120,7 @@ export default function AdminLayout() {
           {!isUser && <button className="icon-btn bell" onClick={() => nav('/admin/products?stock=alert')} title={`${alerts} stock alerts`}><Bell size={18} />{alerts > 0 && <em>{alerts}</em>}</button>}
           <span className={`role-pill r-${staff.role}`}>{ROLE_LABEL[staff.role]}</span>
         </header>
-        <div className="content"><Outlet /></div>
+        <div className="content"><NotSaved /><Outlet /></div>
       </div>
 
       <nav className="a-bnav">
@@ -130,6 +130,25 @@ export default function AdminLayout() {
         {can('shares.manage', staff) && <NavLink to="/admin/shares"><Share2 size={20} /><span>Share</span></NavLink>}
         <button onClick={() => setDrawer(true)}><MoreHorizontal size={20} /><span>More</span></button>
       </nav>
+    </div>
+  );
+}
+
+/** Items, leads and so on that were typed in on this device but never reached the server. */
+function NotSaved() {
+  useDB();
+  const [busy, setBusy] = useState(false);
+  const left = notSaved();
+  const count = (n: number | undefined, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : '');
+  const other = Object.entries(left).filter(([t]) => t !== 'products' && t !== 'leads').reduce((n, [, r]) => n + (r?.length ?? 0), 0);
+  const text = [count(left.products?.length, 'item', 'items'), count(left.leads?.length, 'lead', 'leads'), count(other, 'other entry', 'other entries')].filter(Boolean).join(', ');
+  if (!text) return null;
+  const names = (left.products ?? []).map((x) => x.name).filter(Boolean);
+  return (
+    <div className="alert err" role="alert" style={{ margin: '12px 0' }}>
+      <span style={{ flex: 1 }}><b>{text} not saved on the server yet.</b> They are safe on this device.
+        {names.length > 0 && <><br /><small>{names.slice(0, 8).join(', ')}{names.length > 8 ? ` and ${names.length - 8} more` : ''}</small></>}</span>
+      <button className="btn sm primary" disabled={busy} onClick={async () => { setBusy(true); await api.resend(); setBusy(false); }}>{busy ? 'Saving…' : 'Save them now'}</button>
     </div>
   );
 }
